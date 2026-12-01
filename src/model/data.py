@@ -128,3 +128,46 @@ def prepara_batch(ris, es, idx):
         "soluzioni": es.soluzioni[idx],
         "valide": es.valide[idx],
     }
+
+def campiona_bozze(soluzioni, valide, p_vuota=0.25):
+    """
+    soluzioni: (B, K, 80) long con -1 dove non cambia, 0..28 per il nuovo tipo.
+    valide:    (B, K) bool.
+    Ritorna:
+      bozza:         (B, 80) long, valori in 0..28 se fissata, len(TIPI) (=29) se non fissata.
+      fissate:       (B, 80) bool, True dove la cella e' gia' nella bozza.
+      compatibili:   (B, K) bool, soluzioni valide che includono tutti i cambi della bozza.
+    """
+    B, K, C = soluzioni.shape
+    device = soluzioni.device
+    vuoto_idx = len(TIPI)
+    bozza = torch.full((B, C), vuoto_idx, dtype=torch.long, device=device)
+    fissate = torch.zeros((B, C), dtype=torch.bool, device=device)
+    compatibili = valide.clone()
+
+    for b in range(B):
+        idx_valide = valide[b].nonzero(as_tuple=True)[0]
+        if len(idx_valide) == 0:
+            compatibili[b] = False
+            continue
+
+        k_ancora = int(idx_valide[torch.randint(len(idx_valide), (1,), device=device)].item())
+        sol_ancora = soluzioni[b, k_ancora]
+        celle_mod = (sol_ancora >= 0).nonzero(as_tuple=True)[0]
+
+        if len(celle_mod) > 0 and torch.rand(1, device=device).item() >= p_vuota:
+            n_fissare = int(torch.randint(1, len(celle_mod) + 1, (1,), device=device).item())
+            perm = celle_mod[torch.randperm(len(celle_mod), device=device)]
+            scelte = perm[:n_fissare]
+            bozza[b, scelte] = sol_ancora[scelte]
+            fissate[b, scelte] = True
+
+        if fissate[b].any():
+            for k in idx_valide:
+                ki = int(k.item())
+                ok = (soluzioni[b, ki, fissate[b]] == bozza[b, fissate[b]]).all().item()
+                compatibili[b, ki] = bool(ok)
+            if not compatibili[b].any():
+                compatibili[b, k_ancora] = True
+
+    return bozza, fissate, compatibili
