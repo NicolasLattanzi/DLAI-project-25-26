@@ -6,9 +6,9 @@ import torch
 from PIL import Image, ImageDraw, ImageFont
 
 from leveledit.evaluate import is_correct
-from model.data import DATI, RADICE, TIPI, Risorse, carica_split
+from model.data import DATI, RADICE, TIPI, Risorse, carica_split, celle_pixel
 from model.evaluate import griglia
-from model.model import M1
+from model.model import da_config
 from model.render import Libreria, ridisegna
 
 SCALA = 3
@@ -19,16 +19,16 @@ ROSSO, GIALLO, VERDE = (255, 40, 40), (255, 220, 0), (40, 200, 80)
 def carica_modello(run, device):
     file = Path(run) / "best.pt"
     ck = torch.load(file if file.exists() else Path(run) / "migliore.pt", map_location=device, weights_only=False)
-    modello = M1(**ck["conf"]["modello"]).to(device)
+    modello = da_config(ck["conf"]).to(device)
     modello.load_state_dict(ck.get("state", ck.get("stato")))
-    return modello.eval(), ck["tau"]
+    return modello.eval(), ck["tau"], ck["conf"]
 
 
 @torch.no_grad()
-def esegui(modello, tau, celle, testo):
+def esegui(modello, tau, celle, testo, pixel=None):
     modello.eval()
     pad = torch.zeros(1, testo.shape[0], dtype=torch.bool, device=celle.device)
-    p, m, n = modello(celle[None].float(), testo[None].float(), pad)
+    p, m, n = modello(celle[None].float(), testo[None].float(), pad, pixel=None if pixel is None else pixel[None])
     return griglia(p, m, n, tau)[0].cpu(), p.argmax(-1)[0].cpu(), torch.sigmoid(m.float())[0].cpu()
 
 
@@ -76,7 +76,7 @@ def mostra_esempio(modello, tau, ris, es, i, lib, file, frase=None):
     else:
         f = int(es.frase[i])
         testo = ris.testo[ris.offset[f]:ris.offset[f + 1]]
-    dopo, visto, prob = esegui(modello, tau, celle, testo)
+    dopo, visto, prob = esegui(modello, tau, celle, testo, celle_pixel(ris.immagini[es.stanza[i]][None])[0])
     vero = list(r["before"])
     visto_c = [TIPI[int(k)] for k in visto]
     dopo_c = [TIPI[int(k)] for k in dopo]
@@ -102,15 +102,15 @@ def mostra_esempio(modello, tau, ris, es, i, lib, file, frase=None):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--run", default="runs/m1_seed0")
+    ap.add_argument("--run", default="runs/m1_x2_pixel_40ep_seed0")
     ap.add_argument("--esempio", type=int, default=0)
     ap.add_argument("--frase")
     ap.add_argument("--uscita")
     ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     a = ap.parse_args()
-    ris = Risorse.carica(a.device)
+    modello, tau, conf = carica_modello(RADICE / a.run, a.device)
+    ris = Risorse.carica(a.device, conf.get("scala", 1), conf["modello"].get("dino", 0))
     es = carica_split("val", ris)
-    modello, tau = carica_modello(RADICE / a.run, a.device)
     file = Path(a.uscita) if a.uscita else RADICE / a.run / f"demo_{a.esempio}{'_frase' if a.frase else ''}.png"
     e = mostra_esempio(modello, tau, ris, es, a.esempio, Libreria.carica(), file, a.frase)
     r, visto_c, dopo_c, vero, cambiate = e["record"], e["visto"], e["dopo"], e["vero"], e["cambiate"]

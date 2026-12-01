@@ -18,7 +18,7 @@ from tqdm import tqdm
 from model.data import RADICE, Risorse, carica_split, prepara_batch, solo_segnata
 from model.evaluate import griglia, misure, misure_per_gruppo, predici, scegli_tau
 from model.loss import loss_m1
-from model.model import M1
+from model.model import da_config
 
 NOMI = {"successo": "success", "perc_celle": "perception_cells", "perc_stanze": "perception_rooms",
         "non_richieste_media": "unrequested_per_example", "zero_non_richieste": "zero_unrequested",
@@ -38,12 +38,20 @@ def fattore_lr(passo, warmup, totale):
     return 0.5 * (1 + math.cos(math.pi * min(passo - warmup, totale - warmup) / max(totale - warmup, 1)))
 
 
-def ottimizzatore(modello, lr, weight_decay):
+def ottimizzatore(modello, lr, weight_decay, lr_dino=None):
     embedding = {id(p) for m in modello.modules() if isinstance(m, nn.Embedding) for p in m.parameters()}
-    con, senza = [], []
+    dino = {id(p) for p in modello.dino.parameters()} if modello.dino is not None else set()
+    if dino and lr_dino is None:
+        raise ValueError("con DINOv3 sbloccato serve addestramento.lr_dino")
+    gruppi = {(d, c): [] for d in (False, True) for c in (True, False)}
     for p in modello.parameters():
-        (senza if p.ndim < 2 or id(p) in embedding else con).append(p)
-    return torch.optim.AdamW([{"params": con, "weight_decay": weight_decay}, {"params": senza, "weight_decay": 0.0}], lr=lr)
+        gruppi[(id(p) in dino, not (p.ndim < 2 or id(p) in embedding))].append(p)
+    out = [{"params": gruppi[(False, True)], "weight_decay": weight_decay},
+           {"params": gruppi[(False, False)], "weight_decay": 0.0}]
+    if dino:
+        out += [{"params": gruppi[(True, True)], "weight_decay": weight_decay, "lr": lr_dino},
+                {"params": gruppi[(True, False)], "weight_decay": 0.0, "lr": lr_dino}]
+    return torch.optim.AdamW(out, lr=lr)
 
 
 def semi(seed):
@@ -68,18 +76,21 @@ def scrivi(testo=""):
 
 def prepara(conf, device, limite_train):
     semi(conf["seed"])
-    ris = Risorse.carica(device)
+    ris = Risorse.carica(device, conf.get("scala", 1), conf["modello"].get("dino", 0))
     train = carica_split("train", ris, limite_train)
     if conf.get("target", "vicina") == "segnata":
         train = solo_segnata(train)
-    modello = M1(**conf["modello"]).to(device)
+    modello = da_config(conf).to(device)
+    if tuple(ris.celle.shape[1:]) != modello.forma_ingresso:
+        raise ValueError(f"il modello si aspetta celle di forma {modello.forma_ingresso}, ma i vettori caricati "
+                         f"(scala {conf.get('scala', 1)}) hanno forma {tuple(ris.celle.shape[1:])}")
     a = conf["addestramento"]
-    return ris, train, modello, ottimizzatore(modello, a["lr"], a["weight_decay"])
+    return ris, train, modello, ottimizzatore(modello, a["lr"], a["weight_decay"], a.get("lr_dino"))
 
 
 def passo(modello, opt, b, a, bf16):
     with torch.autocast(device_type="cuda", dtype=torch.bfloat16, enabled=bf16):
-        uscite = modello(b["celle"], b["testo"], b["pad"])
+        uscite = modello(b["celle"], b["testo"], b["pad"], pixel=b["pixel"])
     loss, parti = loss_m1(*uscite, b["prima"], b["soluzioni"], b["valide"], a["pos_weight"])
     opt.zero_grad(set_to_none=True)
     loss.backward()
@@ -97,7 +108,12 @@ def intestazione(conf, device, modello, n_train, n_val, cartella):
     scrivi(f"parameters: {sum(p.numel() for p in modello.parameters()):,}   train: {n_train:,} examples   val: {n_val:,} examples")
     scrivi(f"batch {a['batch']}   max epochs {a['epoche']}   lr {a['lr']} (warmup {a['warmup']}, cosine)   "
            f"pos_weight {a['pos_weight']}   patience {a['pazienza']}")
-    scrivi(f"target: {target}   output: {cartella}")
+    px = conf["modello"].get("pixel", 0)
+    pixel = f" + pixel encoder ({px} values, off for {conf['modello'].get('pixel_drop', 0):.0%} of cells in training)" if px else ""
+    scrivi(f"target: {target}   image: {conf.get('scala', 1)}x ({modello.d_celle} DINOv3 values per cell){pixel}")
+    dino = conf["modello"].get("dino", 0)
+    scrivi("DINOv3: " + (f"last {dino} of 12 blocks trainable (lr {a['lr_dino']}), first {12 - dino} frozen" if dino else "frozen"))
+    scrivi(f"output: {cartella}")
     scrivi(RIGA)
 
 
@@ -256,6 +272,7 @@ def main():
     ap.add_argument("--nome")
     ap.add_argument("--seed", type=int)
     ap.add_argument("--epoche", type=int)
+    ap.add_argument("--pazienza", type=int, help="epochs without improvement before stopping")
     ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     ap.add_argument("--examples", type=int, default=2, help="random validation examples drawn at the end")
     ap.add_argument("--no-open", action="store_true", help="do not open the example images")
@@ -269,6 +286,8 @@ def main():
         conf["seed"] = x.seed
     if x.epoche:
         conf["addestramento"]["epoche"] = x.epoche
+    if x.pazienza:
+        conf["addestramento"]["pazienza"] = x.pazienza
     if x.controllo_batch:
         print(json.dumps(controllo_batch(conf, x.device), indent=2))
     else:

@@ -11,6 +11,25 @@ TIPI = [t["code"] for t in json.loads((RADICE / "src" / "leveledit" / "types.jso
 INDICE = {c: i for i, c in enumerate(TIPI)}
 
 
+BLOCCHI_DINO = 12
+
+
+def file_vettori(scala, congelati=None):
+    nome = "features_dinov3_s16" + ("" if scala == 1 else f"_x{scala}")
+    return DATI / (nome + ("" if congelati is None else f"_prefix{congelati}") + ".npy")
+
+
+def per_cella(celle, scala):
+    n, _, d = celle.shape
+    return np.ascontiguousarray(
+        celle.reshape(n, 8, scala, 10, scala, d).transpose(0, 1, 3, 2, 4, 5).reshape(n, 80, scala * scala * d))
+
+
+def celle_pixel(immagini):
+    b = immagini.shape[0]
+    return immagini.reshape(b, 8, 16, 10, 16, 3).permute(0, 1, 3, 5, 2, 4).reshape(b, 80, 3, 16, 16)
+
+
 @dataclass
 class Risorse:
     celle: torch.Tensor
@@ -19,12 +38,18 @@ class Risorse:
     pos_stanza: dict
     pos_frase: dict
     bioma: dict
+    immagini: torch.Tensor
     device: str
 
     @classmethod
-    def carica(cls, device="cpu"):
-        ids = [str(i) for i in np.load(DATI / "images.npz")["ids"]]
-        celle = torch.from_numpy(np.load(DATI / "features_dinov3_s16.npy")).to(device)
+    def carica(cls, device="cpu", scala=1, dino=0):
+        npz = np.load(DATI / "images.npz")
+        ids = [str(i) for i in npz["ids"]]
+        immagini = torch.from_numpy(npz["images"]).to(device)
+        if dino:
+            celle = torch.from_numpy(np.load(file_vettori(scala, BLOCCHI_DINO - dino))).to(device)
+        else:
+            celle = torch.from_numpy(per_cella(np.load(file_vettori(scala)), scala)).to(device)
         meta = json.loads((DATI / "flan_t5" / "testi_flan_t5_base.json").read_text(encoding="utf-8"))
         testo = torch.from_numpy(np.load(DATI / "flan_t5" / "testi_flan_t5_base.npy")).to(device)
         bioma = {}
@@ -32,8 +57,9 @@ class Risorse:
             for riga in f:
                 r = json.loads(riga)
                 bioma[r["id"]] = r["biome"]
-        return cls(celle, testo, torch.tensor(meta["offset"], dtype=torch.long, device=device),
-                   {s: k for k, s in enumerate(ids)}, {t: k for k, t in enumerate(meta["testi"])}, bioma, device)
+        return cls(celle=celle, testo=testo, offset=torch.tensor(meta["offset"], dtype=torch.long, device=device),
+                   pos_stanza={s: k for k, s in enumerate(ids)}, pos_frase={t: k for k, t in enumerate(meta["testi"])},
+                   bioma=bioma, immagini=immagini, device=device)
 
 
 @dataclass
@@ -95,6 +121,7 @@ def prepara_batch(ris, es, idx):
     testo[pad] = 0
     return {
         "celle": ris.celle[es.stanza[idx]].float(),
+        "pixel": celle_pixel(ris.immagini[es.stanza[idx]]),
         "testo": testo,
         "pad": pad,
         "prima": es.prima[idx],

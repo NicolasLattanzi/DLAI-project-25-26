@@ -17,7 +17,7 @@ def predici(modello, ris, es, batch=512):
     uscite = ([], [], [])
     for a in range(0, n, batch):
         b = prepara_batch(ris, es, torch.arange(a, min(a + batch, n)))
-        for lista, x in zip(uscite, modello(b["celle"], b["testo"], b["pad"])):
+        for lista, x in zip(uscite, modello(b["celle"], b["testo"], b["pad"], pixel=b["pixel"])):
             lista.append(x.float().cpu())
     return tuple(torch.cat(lista) for lista in uscite)
 

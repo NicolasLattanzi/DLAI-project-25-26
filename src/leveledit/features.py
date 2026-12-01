@@ -113,14 +113,15 @@ def main():
     media, dev_std, origine = _media_std(a.model)
     feats = extract_features(images, a.model, a.upscale, a.batch, model=model, mean_std=(media, dev_std))
     assert len(feats) == len(ids)
-    np.save(DATA / "features_dinov3_s16.npy", feats)
+    nome = "features_dinov3_s16" if a.upscale == 1 else f"features_dinov3_s16_x{a.upscale}"
+    np.save(DATA / f"{nome}.npy", feats)
     meta = {"model": a.model, "revision": revisione_modello(model), "upscale": a.upscale,
             "dtype": str(feats.dtype), "shape": list(feats.shape),
             "ids_order": "data/dataset/images.npz (chiave ids)", "n_ids": len(ids), "ids_sha256": hash_ids(ids),
             "image_dtype": str(images.dtype), "image_shape": list(images.shape),
             "mean": list(media), "std": list(dev_std), "mean_std_origine": origine,
             "seconds": round(time.time() - t0, 1)}
-    (DATA / "features_dinov3_s16.json").write_text(json.dumps(meta, indent=2))
+    (DATA / f"{nome}.json").write_text(json.dumps(meta, indent=2))
     print(meta)
 
 
