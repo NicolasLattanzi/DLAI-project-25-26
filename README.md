@@ -9,6 +9,8 @@ We used two games to build the dataset: *The Legend of Zelda* and *The Legend of
 The model receives an English instruction and a visual representation of the room (160×128 RGB) in the form of DINOv3 vectors (one for each of the 80 patches of 16×16 pixels, 384 dimensions each). From these visual embeddings it must recognise / reconstruct the symbolic encoding of the tiles and apply the requested edit to the grid (8 rows × 10 columns).
 
  ![results when using instruction "Remove all the enemies"](https://github.com/NicolasLattanzi/DLAI-project-25-26/blob/main/esempio_nemici.jpg?raw=true) 
+
+This is an example with the instruction "remove all enemies"
  
 **Dataset composition:** 5,485 rooms in total (`rooms.jsonl` and `images.npz`): 978 real rooms from *Link's Awakening* and *Zelda 1* (686 train, 99 validation, 193 test; they come from 999 usable rooms, of which 21 were dropped because their images are identical to other rooms) plus 4,507 rooms generated from the real training rooms (train only).
 
