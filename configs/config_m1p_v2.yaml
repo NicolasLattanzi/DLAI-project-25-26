@@ -1,0 +1,27 @@
+nome: m1p_v2
+seed: 0
+scala: 2
+modello:
+  d: 384
+  blocchi: 6
+  teste: 6
+  mlp: 1536
+  dropout: 0.15
+  d_celle: 1536
+  pixel: 256
+  pixel_drop: 0.2
+  pixel_aug: true
+  bozza: true
+addestramento:
+  batch: 128
+  epoche: 40
+  lr: 0.0003
+  weight_decay: 0.05
+  warmup: 1000
+  clip: 1.0
+  bf16: true
+  pazienza: 40
+  pos_weight: 33.2
+  p_completa: 0.15
+soglie: [0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.95, 0.97, 0.98, 0.99]
+uscita: runs
