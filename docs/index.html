@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LevelEdit demo</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 960px; margin: 2rem auto; padding: 0 1rem; color: #222; }
+  h1 { margin-bottom: .2rem; }
+  .row { display: flex; flex-wrap: wrap; gap: 1rem; align-items: flex-start; margin: 1rem 0; }
+  canvas { image-rendering: pixelated; border: 1px solid #888; width: 480px; height: 384px; max-width: 100%; }
+  select, input, button { font-size: 1rem; padding: .4rem; }
+  input[type=text] { width: 100%; box-sizing: border-box; }
+  #status { color: #555; min-height: 1.5em; }
+  .legend span { display: inline-block; margin-right: 1rem; }
+  .box { display: inline-block; width: .9em; height: .9em; vertical-align: middle; margin-right: .3em; }
+  small { color: #666; }
+</style>
+</head>
+<body>
+<h1>LevelEdit demo</h1>
+<p>Pick a room, write an instruction in English, and the model rewrites the room layout.
+Everything runs <b>in your browser</b> (ONNX Runtime Web): no server involved.
+The first load downloads about 500&nbsp;MB of model files (cached afterwards).</p>
+
+<div id="status">Loading models&hellip;</div>
+
+<div class="row">
+  <label>Room <select id="room" disabled></select></label>
+</div>
+<div class="row">
+  <div style="flex:1 1 100%">
+    <input type="text" id="text" list="examples" value="Remove all the enemies" disabled>
+    <datalist id="examples">
+      <option value="Remove all the enemies">
+      <option value="Add a pit next to the stairs">
+      <option value="Replace the water with floor">
+      <option value="Remove one of the monsters, then replace the water with floor">
+      <option value="Add a key">
+      <option value="Add a block next to the wall">
+    </datalist>
+  </div>
+  <button id="go" disabled>Edit room</button>
+</div>
+
+<div class="row">
+  <div><div>Before</div><canvas id="before" width="160" height="128"></canvas></div>
+  <div><div>After (model)</div><canvas id="after" width="160" height="128"></canvas></div>
+</div>
+<div class="legend"><span><i class="box" style="background:#ff2828"></i>changed cells</span></div>
+<p id="info"></p>
+<p><small>Room screenshots come from <i>The Legend of Zelda: Link's Awakening</i> and <i>The Legend of Zelda</i>
+(&copy; Nintendo) and are used here for non-commercial, educational purposes only.
+Course project, Sapienza University of Rome.</small></p>
+
+<script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/ort.min.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>

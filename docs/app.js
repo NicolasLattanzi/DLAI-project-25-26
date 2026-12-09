@@ -1,0 +1,203 @@
+import { AutoTokenizer, env } from "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.0";
+
+const CELL = 16, ROWS = 8, COLS = 10, N = 80, D = 1536;
+const $ = (id) => document.getElementById(id);
+const status = (s) => ($("status").textContent = s);
+
+env.allowRemoteModels = false;
+env.allowLocalModels = true;
+env.localModelPath = new URL("./models/", location.href).href;
+
+ort.env.wasm.wasmPaths = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/";
+
+let tok, sPerc, sMod, sT5, meta, rooms, tipi, feats, images, niente, tau;
+
+function half2float(h) {
+  const s = (h & 0x8000) >> 15, e = (h & 0x7c00) >> 10, f = h & 0x03ff;
+  if (e === 0) return (s ? -1 : 1) * Math.pow(2, -14) * (f / 1024);
+  if (e === 0x1f) return f ? NaN : (s ? -Infinity : Infinity);
+  return (s ? -1 : 1) * Math.pow(2, e - 15) * (1 + f / 1024);
+}
+
+async function fetchBuf(url, label) {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`${url}: ${r.status}`);
+  return new Uint8Array(await r.arrayBuffer());
+}
+
+async function loadT5() {
+  const parts = [];
+  for (let i = 0; ; i++) {
+    const r = await fetch(`models/t5_encoder.onnx.part${i}`);
+    if (!r.ok) break;
+    status(`Loading text model, part ${i + 1}...`);
+    parts.push(new Uint8Array(await r.arrayBuffer()));
+  }
+  const total = parts.reduce((a, p) => a + p.length, 0);
+  const all = new Uint8Array(total);
+  let o = 0;
+  for (const p of parts) { all.set(p, o); o += p.length; }
+  return ort.InferenceSession.create(all, { executionProviders: ["wasm"] });
+}
+
+async function init() {
+  const opts = { executionProviders: ["wasm"] };
+  status("Loading data...");
+  const r = await (await fetch("data/rooms.json")).json();
+  rooms = r.rooms; tipi = r.tipi; niente = tipi.length;
+  const f16 = new Uint16Array((await fetchBuf("data/feats.bin")).buffer);
+  feats = new Float32Array(f16.length);
+  for (let i = 0; i < f16.length; i++) feats[i] = half2float(f16[i]);
+  images = await fetchBuf("data/images.bin");
+  meta = await (await fetch("models/meta.json")).json();
+  tau = meta.tau;
+
+  status("Loading vision models...");
+  sPerc = await ort.InferenceSession.create("models/percezione.onnx", opts);
+  sMod = await ort.InferenceSession.create("models/modifica.onnx", opts);
+  tok = await AutoTokenizer.from_pretrained("tok");
+  sT5 = await loadT5();
+
+  const sel = $("room");
+  rooms.forEach((rm, i) => {
+    const o = document.createElement("option");
+    o.value = i; o.textContent = `${rm.id} (${rm.biome})`;
+    sel.appendChild(o);
+  });
+  sel.disabled = false; $("text").disabled = false; $("go").disabled = false;
+  sel.onchange = () => drawBefore(+sel.value);
+  $("go").onclick = run;
+  drawBefore(0);
+  status("Ready.");
+}
+
+function roomImage(i) {
+  const sz = 128 * 160 * 3;
+  return images.subarray(i * sz, (i + 1) * sz);
+}
+
+function paint(canvas, rgb) {
+  const ctx = canvas.getContext("2d");
+  const img = ctx.createImageData(160, 128);
+  for (let p = 0, q = 0; p < 160 * 128; p++) {
+    img.data[q++] = rgb[p * 3]; img.data[q++] = rgb[p * 3 + 1]; img.data[q++] = rgb[p * 3 + 2]; img.data[q++] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+}
+
+function drawBefore(i) {
+  paint($("before"), roomImage(i));
+  paint($("after"), roomImage(i));
+  $("info").textContent = "";
+}
+
+// pixel [1,80,3,16,16] float 0..255, stessa convenzione di celle_pixel()
+function pixelTensor(i) {
+  const im = roomImage(i);
+  const out = new Float32Array(N * 3 * CELL * CELL);
+  for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
+    const c = y * COLS + x;
+    for (let ch = 0; ch < 3; ch++) for (let py = 0; py < CELL; py++) for (let px = 0; px < CELL; px++) {
+      out[((c * 3 + ch) * CELL + py) * CELL + px] = im[((y * CELL + py) * 160 + (x * CELL + px)) * 3 + ch];
+    }
+  }
+  return new ort.Tensor("float32", out, [1, N, 3, CELL, CELL]);
+}
+
+function sigmoid(x) { return 1 / (1 + Math.exp(-x)); }
+
+async function infer(i, text) {
+  const celle = new ort.Tensor("float32", feats.subarray(i * N * D, (i + 1) * N * D), [1, N, D]);
+  const pl = (await sPerc.run({ celle, pixel: pixelTensor(i) })).perc_logits;
+  const T = pl.dims[2];
+  const perc = new Array(N);
+  for (let c = 0; c < N; c++) {
+    let b = 0;
+    for (let k = 1; k < T; k++) if (pl.data[c * T + k] > pl.data[c * T + b]) b = k;
+    perc[c] = b;
+  }
+  const enc = tok(text);
+  const ids = Array.from(enc.input_ids.data, (v) => BigInt(v));
+  const L = ids.length;
+  const h = (await sT5.run({
+    input_ids: new ort.Tensor("int64", BigInt64Array.from(ids), [1, L]),
+    attention_mask: new ort.Tensor("int64", new BigInt64Array(L).fill(1n), [1, L]),
+  })).last_hidden_state;
+  const pad = new ort.Tensor("bool", new Uint8Array(L), [1, L]);
+  const bozza = new BigInt64Array(N).fill(BigInt(niente));
+  let giri = 0;
+  for (;;) {
+    const out = await sMod.run({ celle, perc_logits: pl, testo: h, pad, bozza: new ort.Tensor("int64", bozza, [1, N]) });
+    let best = -1, bs = -1;
+    for (let c = 0; c < N; c++) {
+      if (bozza[c] !== BigInt(niente)) continue;
+      const s = sigmoid(out.mod_logits.data[c]);
+      if (s > bs) { bs = s; best = c; }
+    }
+    if (!(bs > tau && giri < 80)) break;
+    let b = 0;
+    for (let k = 1; k < T; k++) if (out.nuovo_logits.data[best * T + k] > out.nuovo_logits.data[best * T + b]) b = k;
+    bozza[best] = BigInt(b);
+    giri++;
+  }
+  const dopo = perc.map((p, c) => (bozza[c] !== BigInt(niente) ? Number(bozza[c]) : p));
+  return { perc, dopo, giri };
+}
+
+// come model.render.ridisegna: copia il tile della cella piu' vicina dello stesso tipo, altrimenti colore piatto
+const COLORI = { "#": [90, 90, 90], "~": [40, 90, 200], ".": [120, 170, 90], "=": [150, 110, 60], D: [160, 90, 30],
+  B: [140, 100, 50], E: [200, 200, 60], K: [230, 200, 30], M: [200, 40, 40], _: [0, 0, 0] };
+
+function redraw(i, vero, dopoCodes, changed) {
+  const im = roomImage(i);
+  const out = new Uint8Array(im);
+  for (const c of changed) {
+    const y = Math.floor(c / COLS), x = c % COLS;
+    let src = null, bd = Infinity;
+    for (let k = 0; k < N; k++) {
+      if (vero[k] !== dopoCodes[c]) continue;
+      const d = (Math.floor(k / COLS) - y) ** 2 + ((k % COLS) - x) ** 2;
+      if (d < bd) { bd = d; src = k; }
+    }
+    for (let py = 0; py < CELL; py++) for (let px = 0; px < CELL; px++) {
+      const o = ((y * CELL + py) * 160 + x * CELL + px) * 3;
+      if (src !== null) {
+        const sy = Math.floor(src / COLS), sx = src % COLS;
+        const s = ((sy * CELL + py) * 160 + sx * CELL + px) * 3;
+        out[o] = im[s]; out[o + 1] = im[s + 1]; out[o + 2] = im[s + 2];
+      } else {
+        const col = COLORI[dopoCodes[c][0]] || [255, 0, 255];
+        out[o] = col[0]; out[o + 1] = col[1]; out[o + 2] = col[2];
+      }
+    }
+  }
+  return out;
+}
+
+async function run() {
+  const i = +$("room").value, text = $("text").value.trim();
+  if (!text) return;
+  $("go").disabled = true;
+  status("Running the model...");
+  const t0 = performance.now();
+  try {
+    const { perc, dopo, giri } = await infer(i, text);
+    const vero = rooms[i].types;
+    const changed = [];
+    for (let c = 0; c < N; c++) if (dopo[c] !== perc[c]) changed.push(c);
+    const dopoCodes = dopo.map((k) => tipi[k]);
+    const img = redraw(i, vero, dopoCodes, changed);
+    paint($("after"), img);
+    const ctx = $("after").getContext("2d");
+    ctx.strokeStyle = "#ff2828"; ctx.lineWidth = 1;
+    for (const c of changed) ctx.strokeRect((c % COLS) * CELL + .5, Math.floor(c / COLS) * CELL + .5, CELL - 1, CELL - 1);
+    $("info").textContent = `${changed.length} cell(s) changed, ${giri} step(s), ${((performance.now() - t0) / 1000).toFixed(1)} s.`;
+    status("Ready.");
+  } catch (e) {
+    console.error(e);
+    status("Error: " + e.message);
+  }
+  $("go").disabled = false;
+}
+
+init().catch((e) => { console.error(e); status("Failed to load: " + e.message); });

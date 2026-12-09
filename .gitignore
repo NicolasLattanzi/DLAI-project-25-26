@@ -6,7 +6,6 @@
 *.state
 src/rom/
 third_party/
-docs
 
 data/dataset/*
 !data/dataset/dataset_*.jsonl

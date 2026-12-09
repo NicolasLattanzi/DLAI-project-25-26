@@ -1,0 +1,75 @@
+"""Prepara i dati della demo web in docs/:
+  - docs/models/t5_encoder.onnx.partN  (fp32 diviso in pezzi < 100 MB, per i limiti di GitHub)
+  - docs/data/rooms.json, feats.bin (float16 [N,80,1536]), images.bin (uint8 [N,128,160,3])
+
+Uso:  python -m m1p_v2.build_demo_data --per-biome 10
+"""
+import argparse
+import json
+from collections import defaultdict
+from pathlib import Path
+
+import numpy as np
+
+from m1p_v2.data import DATI, TIPI, file_vettori, per_cella
+
+PEZZO = 90 * 1024 * 1024
+
+
+def dividi(src, rimuovi=True):
+    src = Path(src)
+    dati = src.read_bytes()
+    n = 0
+    for i in range(0, len(dati), PEZZO):
+        (src.parent / f"{src.name}.part{n}").write_bytes(dati[i:i + PEZZO])
+        n += 1
+    if rimuovi:
+        src.unlink()
+    return n
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--docs", default="docs")
+    ap.add_argument("--per-biome", type=int, default=10)
+    a = ap.parse_args()
+    docs = Path(a.docs)
+    (docs / "data").mkdir(parents=True, exist_ok=True)
+
+    z = np.load(DATI / "images.npz")
+    pos = {str(s): k for k, s in enumerate(z["ids"])}
+    stanze = []
+    with open(DATI / "rooms.jsonl", encoding="utf-8") as f:
+        for riga in f:
+            r = json.loads(riga)
+            if r["split"] == "test" and r["source"] == "real" and r["id"] in pos:
+                stanze.append(r)
+    per_bioma = defaultdict(list)
+    for r in stanze:
+        per_bioma[r["biome"]].append(r)
+    scelte = []
+    for b, lst in sorted(per_bioma.items()):
+        passo = max(1, len(lst) // a.per_biome)
+        scelte += lst[::passo][:a.per_biome]
+
+    feats = np.load(file_vettori(2), mmap_mode="r")
+    idx = [pos[r["id"]] for r in scelte]
+    celle = per_cella(np.stack([np.asarray(feats[k]) for k in idx]).astype(np.float32), 2).astype(np.float16)
+    imm = np.ascontiguousarray(z["images"][idx]).astype(np.uint8)
+    (docs / "data" / "feats.bin").write_bytes(celle.tobytes())
+    (docs / "data" / "images.bin").write_bytes(imm.tobytes())
+    rooms = [{"id": r["id"], "biome": r["biome"], "gfx_group": r["gfx_group"],
+              "types": [t for riga in r["types"] for t in riga]} for r in scelte]
+    (docs / "data" / "rooms.json").write_text(json.dumps(
+        {"tipi": TIPI, "rooms": rooms, "shape_feats": list(celle.shape), "shape_images": list(imm.shape)}),
+        encoding="utf-8")
+    print(len(rooms), "stanze;", {b: sum(r["biome"] == b for r in rooms) for b in per_bioma})
+    print("feats MB", round(celle.nbytes / 1e6, 1), "images MB", round(imm.nbytes / 1e6, 1))
+
+    t5 = docs / "models" / "t5_encoder.onnx"
+    if t5.exists():
+        print("t5 pezzi:", dividi(t5))
+
+
+if __name__ == "__main__":
+    main()
