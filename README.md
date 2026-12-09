@@ -11,7 +11,9 @@ The model receives an English instruction and a visual representation of the roo
  ![results when using instruction "Remove all the enemies"](https://github.com/NicolasLattanzi/DLAI-project-25-26/blob/main/esempio_nemici.jpg?raw=true) 
 
 This is an example with the instruction "remove all enemies"
- 
+
+[Try the demo](https://nicolaslattanzi.github.io/DLAI-project-25-26/)
+
 **Dataset composition:** 5,485 rooms in total (`rooms.jsonl` and `images.npz`): 978 real rooms from *Link's Awakening* and *Zelda 1* (686 train, 99 validation, 193 test; they come from 999 usable rooms, of which 21 were dropped because their images are identical to other rooms) plus 4,507 rooms generated from the real training rooms (train only).
 
 ---
