@@ -44,6 +44,7 @@ def main():
     ap.add_argument("--n", type=int, default=300)
     ap.add_argument("--models", default="docs/models")
     ap.add_argument("--file", default="test_main")
+    ap.add_argument("--t5", nargs="+", required=True, help="nome=percorso.onnx")
     a = ap.parse_args()
     md = Path(a.models)
     meta = json.loads((md / "meta.json").read_text())
@@ -65,7 +66,10 @@ def main():
 
     sp = ort.InferenceSession(str(md / "percezione.onnx"))
     sm = ort.InferenceSession(str(md / "modifica.onnx"))
-    t5 = {k: ort.InferenceSession(str(md / f"t5_encoder{s}.onnx")) for k, s in (("fp32", ""), ("int8", "_int8"))}
+    t5 = {}
+    for spec in a.t5:
+        nome, p = spec.split("=", 1)
+        t5[nome] = ort.InferenceSession(p)
 
     ok = {k: 0 for k in t5}
     giri_tot = {k: 0 for k in t5}

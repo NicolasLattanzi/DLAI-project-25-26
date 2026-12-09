@@ -10,7 +10,8 @@ env.localModelPath = new URL("./models/", location.href).href;
 
 ort.env.wasm.wasmPaths = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/";
 
-let tok, sPerc, sMod, sT5, meta, rooms, tipi, feats, images, niente, tau;
+let tok, sPerc, sMod, sT5, meta, rooms, tipi, feats, images, niente, tau, presets, presetVec;
+let t5Loading = null;
 
 function half2float(h) {
   const s = (h & 0x8000) >> 15, e = (h & 0x7c00) >> 10, f = h & 0x03ff;
@@ -52,11 +53,20 @@ async function init() {
   meta = await (await fetch("models/meta.json")).json();
   tau = meta.tau;
 
-  status("Loading vision models...");
+  status("Loading models...");
   sPerc = await ort.InferenceSession.create("models/percezione.onnx", opts);
   sMod = await ort.InferenceSession.create("models/modifica.onnx", opts);
-  tok = await AutoTokenizer.from_pretrained("tok");
-  sT5 = await loadT5();
+
+  presets = await (await fetch("data/presets.json")).json();
+  const p16 = new Uint16Array((await fetchBuf("data/presets.bin")).buffer);
+  presetVec = new Float32Array(p16.length);
+  for (let i = 0; i < p16.length; i++) presetVec[i] = half2float(p16[i]);
+  const ps = $("preset");
+  presets.texts.forEach((t, i) => {
+    const o = document.createElement("option");
+    o.value = i; o.textContent = t;
+    ps.appendChild(o);
+  });
 
   const sel = $("room");
   rooms.forEach((rm, i) => {
@@ -64,11 +74,59 @@ async function init() {
     o.value = i; o.textContent = `${rm.id} (${rm.biome})`;
     sel.appendChild(o);
   });
-  sel.disabled = false; $("text").disabled = false; $("go").disabled = false;
+  for (const id of ["room", "preset", "go", "free"]) $(id).disabled = false;
   sel.onchange = () => drawBefore(+sel.value);
   $("go").onclick = run;
+  $("free").onchange = toggleFree;
   drawBefore(0);
   status("Ready.");
+}
+
+async function ensureT5() {
+  if (sT5) return;
+  if (!t5Loading) {
+    t5Loading = (async () => {
+      tok = await AutoTokenizer.from_pretrained("tok");
+      sT5 = await loadT5();
+    })();
+  }
+  await t5Loading;
+}
+
+async function toggleFree() {
+  const free = $("free").checked;
+  $("preset").classList.toggle("hidden", free);
+  $("text").classList.toggle("hidden", !free);
+  if (!free) { status("Ready."); return; }
+  $("go").disabled = true; $("free").disabled = true;
+  try {
+    await ensureT5();
+    $("text").disabled = false;
+    if (!$("text").value) $("text").value = $("preset").selectedOptions[0].textContent;
+    status("Ready (free text).");
+  } catch (e) {
+    console.error(e);
+    status("Failed to load the text encoder: " + e.message);
+    $("free").checked = false; toggleFree();
+  }
+  $("go").disabled = false; $("free").disabled = false;
+}
+
+async function textFeatures() {
+  if ($("free").checked) {
+    const text = $("text").value.trim();
+    if (!text) return null;
+    await ensureT5();
+    const enc = tok(text);
+    const ids = Array.from(enc.input_ids.data, (v) => BigInt(v));
+    const L = ids.length;
+    return (await sT5.run({
+      input_ids: new ort.Tensor("int64", BigInt64Array.from(ids), [1, L]),
+      attention_mask: new ort.Tensor("int64", new BigInt64Array(L).fill(1n), [1, L]),
+    })).last_hidden_state;
+  }
+  const k = +$("preset").value, a = presets.offsets[k], b = presets.offsets[k + 1], d = presets.dim;
+  return new ort.Tensor("float32", presetVec.slice(a * d, b * d), [1, b - a, d]);
 }
 
 function roomImage(i) {
@@ -106,7 +164,7 @@ function pixelTensor(i) {
 
 function sigmoid(x) { return 1 / (1 + Math.exp(-x)); }
 
-async function infer(i, text) {
+async function infer(i, h) {
   const celle = new ort.Tensor("float32", feats.subarray(i * N * D, (i + 1) * N * D), [1, N, D]);
   const pl = (await sPerc.run({ celle, pixel: pixelTensor(i) })).perc_logits;
   const T = pl.dims[2];
@@ -116,13 +174,7 @@ async function infer(i, text) {
     for (let k = 1; k < T; k++) if (pl.data[c * T + k] > pl.data[c * T + b]) b = k;
     perc[c] = b;
   }
-  const enc = tok(text);
-  const ids = Array.from(enc.input_ids.data, (v) => BigInt(v));
-  const L = ids.length;
-  const h = (await sT5.run({
-    input_ids: new ort.Tensor("int64", BigInt64Array.from(ids), [1, L]),
-    attention_mask: new ort.Tensor("int64", new BigInt64Array(L).fill(1n), [1, L]),
-  })).last_hidden_state;
+  const L = h.dims[1];
   const pad = new ort.Tensor("bool", new Uint8Array(L), [1, L]);
   const bozza = new BigInt64Array(N).fill(BigInt(niente));
   let giri = 0;
@@ -175,13 +227,14 @@ function redraw(i, vero, dopoCodes, changed) {
 }
 
 async function run() {
-  const i = +$("room").value, text = $("text").value.trim();
-  if (!text) return;
+  const i = +$("room").value;
   $("go").disabled = true;
   status("Running the model...");
   const t0 = performance.now();
   try {
-    const { perc, dopo, giri } = await infer(i, text);
+    const h = await textFeatures();
+    if (!h) { $("go").disabled = false; status("Write an instruction first."); return; }
+    const { perc, dopo, giri } = await infer(i, h);
     const vero = rooms[i].types;
     const changed = [];
     for (let c = 0; c < N; c++) if (dopo[c] !== perc[c]) changed.push(c);
@@ -192,7 +245,7 @@ async function run() {
     ctx.strokeStyle = "#ff2828"; ctx.lineWidth = 1;
     for (const c of changed) ctx.strokeRect((c % COLS) * CELL + .5, Math.floor(c / COLS) * CELL + .5, CELL - 1, CELL - 1);
     $("info").textContent = `${changed.length} cell(s) changed, ${giri} step(s), ${((performance.now() - t0) / 1000).toFixed(1)} s.`;
-    status("Ready.");
+    status($("free").checked ? "Ready (free text)." : "Ready.");
   } catch (e) {
     console.error(e);
     status("Error: " + e.message);
