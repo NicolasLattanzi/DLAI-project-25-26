@@ -6,7 +6,7 @@ Uso:  python -m m1p_v2.build_demo_data --per-biome 10
 """
 import argparse
 import json
-from collections import defaultdict
+from collections import Counter, defaultdict
 from pathlib import Path
 
 import numpy as np
@@ -14,6 +14,49 @@ import numpy as np
 from m1p_v2.data import DATI, TIPI, file_vettori, per_cella
 
 PEZZO = 90 * 1024 * 1024
+
+
+def build_tiles(docs, immagini, pos, scelte):
+    gruppi = {r["gfx_group"] for r in scelte}
+    biomi = {r["biome"] for r in scelte}
+    c_grp = defaultdict(lambda: defaultdict(Counter))
+    c_bio = defaultdict(lambda: defaultdict(Counter))
+    c_all = defaultdict(Counter)
+    with open(DATI / "rooms.jsonl", encoding="utf-8") as f:
+        for riga in f:
+            r = json.loads(riga)
+            if r["split"] != "train" or r["id"] not in pos:
+                continue
+            im = immagini[pos[r["id"]]]
+            g, b = r["gfx_group"], r["biome"]
+            tipi = r["types"]
+            for y in range(8):
+                for x in range(10):
+                    t = tipi[y][x]
+                    raw = im[y * 16:(y + 1) * 16, x * 16:(x + 1) * 16].tobytes()
+                    if g in gruppi:
+                        c_grp[g][t][raw] += 1
+                    if b in biomi:
+                        c_bio[b][t][raw] += 1
+                    c_all[t][raw] += 1
+
+    pool, idx_of = [], {}
+
+    def put(raw):
+        if raw not in idx_of:
+            idx_of[raw] = len(pool)
+            pool.append(raw)
+        return idx_of[raw]
+
+    by_group = {g: {t: put(cnt.most_common(1)[0][0]) for t, cnt in d.items()} for g, d in sorted(c_grp.items())}
+    by_biome = {b: {t: put(cnt.most_common(1)[0][0]) for t, cnt in d.items()} for b, d in sorted(c_bio.items())}
+    glob = {t: put(cnt.most_common(1)[0][0]) for t, cnt in sorted(c_all.items())}
+
+    blob = b"".join(pool)
+    (docs / "data" / "tiles.bin").write_bytes(blob)
+    (docs / "data" / "tiles.json").write_text(
+        json.dumps({"by_group": by_group, "by_biome": by_biome, "global": glob}), encoding="utf-8")
+    print(f"tiles: {len(pool)} unici, {len(blob) / 1024:.1f} KB")
 
 
 def dividi(src, rimuovi=True):
@@ -65,6 +108,7 @@ def main():
         encoding="utf-8")
     print(len(rooms), "stanze;", {b: sum(r["biome"] == b for r in rooms) for b in per_bioma})
     print("feats MB", round(celle.nbytes / 1e6, 1), "images MB", round(imm.nbytes / 1e6, 1))
+    build_tiles(docs, z["images"], pos, scelte)
 
     t5 = docs / "models" / "t5_encoder.onnx"
     if t5.exists():

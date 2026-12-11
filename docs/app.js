@@ -10,7 +10,7 @@ env.localModelPath = new URL("./models/", location.href).href;
 
 ort.env.wasm.wasmPaths = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/";
 
-let tok, sPerc, sMod, sT5, meta, rooms, tipi, feats, images, niente, tau, presets, presetVec;
+let tok, sPerc, sMod, sT5, meta, rooms, tipi, feats, images, niente, tau, presets, presetVec, tilesMeta, tilesBin;
 let t5Loading = null;
 
 function half2float(h) {
@@ -50,6 +50,8 @@ async function init() {
   feats = new Float32Array(f16.length);
   for (let i = 0; i < f16.length; i++) feats[i] = half2float(f16[i]);
   images = await fetchBuf("data/images.bin");
+  tilesMeta = await (await fetch("data/tiles.json")).json();
+  tilesBin = await fetchBuf("data/tiles.bin");
   meta = await (await fetch("models/meta.json")).json();
   tau = meta.tau;
 
@@ -196,12 +198,22 @@ async function infer(i, h) {
   return { perc, dopo, giri };
 }
 
-// come model.render.ridisegna: copia il tile della cella piu' vicina dello stesso tipo, altrimenti colore piatto
+// come model.render.ridisegna: copia il tile della cella piu' vicina dello stesso tipo, poi libreria (gfx_group -> biome -> global), altrimenti colore piatto
 const COLORI = { "#": [90, 90, 90], "~": [40, 90, 200], ".": [120, 170, 90], "=": [150, 110, 60], D: [160, 90, 30],
   B: [140, 100, 50], E: [200, 200, 60], K: [230, 200, 30], M: [200, 40, 40], _: [0, 0, 0] };
 
+function libTile(group, biome, code) {
+  const idx = tilesMeta.by_group?.[group]?.[code]
+    ?? tilesMeta.by_biome?.[biome]?.[code]
+    ?? tilesMeta.global?.[code];
+  if (idx === undefined) return null;
+  const sz = CELL * CELL * 3;
+  return tilesBin.subarray(idx * sz, (idx + 1) * sz);
+}
+
 function redraw(i, vero, dopoCodes, changed) {
   const im = roomImage(i);
+  const rm = rooms[i];
   const out = new Uint8Array(im);
   for (const c of changed) {
     const y = Math.floor(c / COLS), x = c % COLS;
@@ -211,12 +223,16 @@ function redraw(i, vero, dopoCodes, changed) {
       const d = (Math.floor(k / COLS) - y) ** 2 + ((k % COLS) - x) ** 2;
       if (d < bd) { bd = d; src = k; }
     }
+    const tile = src === null ? libTile(rm.gfx_group, rm.biome, dopoCodes[c]) : null;
     for (let py = 0; py < CELL; py++) for (let px = 0; px < CELL; px++) {
       const o = ((y * CELL + py) * 160 + x * CELL + px) * 3;
       if (src !== null) {
         const sy = Math.floor(src / COLS), sx = src % COLS;
         const s = ((sy * CELL + py) * 160 + sx * CELL + px) * 3;
         out[o] = im[s]; out[o + 1] = im[s + 1]; out[o + 2] = im[s + 2];
+      } else if (tile !== null) {
+        const s = (py * CELL + px) * 3;
+        out[o] = tile[s]; out[o + 1] = tile[s + 1]; out[o + 2] = tile[s + 2];
       } else {
         const col = COLORI[dopoCodes[c][0]] || [255, 0, 255];
         out[o] = col[0]; out[o + 1] = col[1]; out[o + 2] = col[2];
