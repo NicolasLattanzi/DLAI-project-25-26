@@ -12,6 +12,7 @@ ort.env.wasm.wasmPaths = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/di
 
 let tok, sPerc, sMod, sT5, meta, rooms, tipi, feats, images, niente, tau, presets, presetVec, tilesMeta, tilesBin;
 let t5Loading = null;
+let lastAfter = null;
 
 function half2float(h) {
   const s = (h & 0x8000) >> 15, e = (h & 0x7c00) >> 10, f = h & 0x03ff;
@@ -80,6 +81,7 @@ async function init() {
   sel.onchange = () => drawBefore(+sel.value);
   $("go").onclick = run;
   $("free").onchange = toggleFree;
+  $("highlight").onchange = renderAfter;
   drawBefore(0);
   status("Ready.");
 }
@@ -146,9 +148,22 @@ function paint(canvas, rgb) {
 }
 
 function drawBefore(i) {
+  lastAfter = null;
   paint($("before"), roomImage(i));
   paint($("after"), roomImage(i));
   $("info").textContent = "";
+}
+
+function renderAfter() {
+  if (!lastAfter) return;
+  paint($("after"), lastAfter.img);
+  if ($("highlight").checked) {
+    const ctx = $("after").getContext("2d");
+    ctx.strokeStyle = "#ff2828"; ctx.lineWidth = 1;
+    for (const c of lastAfter.changed) {
+      ctx.strokeRect((c % COLS) * CELL + .5, Math.floor(c / COLS) * CELL + .5, CELL - 1, CELL - 1);
+    }
+  }
 }
 
 // pixel [1,80,3,16,16] float 0..255, stessa convenzione di celle_pixel()
@@ -256,10 +271,8 @@ async function run() {
     for (let c = 0; c < N; c++) if (dopo[c] !== perc[c]) changed.push(c);
     const dopoCodes = dopo.map((k) => tipi[k]);
     const img = redraw(i, vero, dopoCodes, changed);
-    paint($("after"), img);
-    const ctx = $("after").getContext("2d");
-    ctx.strokeStyle = "#ff2828"; ctx.lineWidth = 1;
-    for (const c of changed) ctx.strokeRect((c % COLS) * CELL + .5, Math.floor(c / COLS) * CELL + .5, CELL - 1, CELL - 1);
+    lastAfter = { img, changed };
+    renderAfter();
     $("info").textContent = `${changed.length} cell(s) changed, ${giri} step(s), ${((performance.now() - t0) / 1000).toFixed(1)} s.`;
     status($("free").checked ? "Ready (free text)." : "Ready.");
   } catch (e) {
