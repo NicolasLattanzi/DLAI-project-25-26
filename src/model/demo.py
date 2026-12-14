@@ -7,7 +7,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 from leveledit.evaluate import is_correct
 from model.data import DATI, RADICE, TIPI, Risorse, carica_split, celle_pixel
-from model.evaluate import griglia
+from model.evaluate import a_giri
 from model.model import da_config
 from model.render import Libreria, ridisegna
 
@@ -28,8 +28,13 @@ def carica_modello(run, device):
 def esegui(modello, tau, celle, testo, pixel=None):
     modello.eval()
     pad = torch.zeros(1, testo.shape[0], dtype=torch.bool, device=celle.device)
-    p, m, n = modello(celle[None].float(), testo[None].float(), pad, pixel=None if pixel is None else pixel[None])
-    return griglia(p, m, n, tau)[0].cpu(), p.argmax(-1)[0].cpu(), torch.sigmoid(m.float())[0].cpu()
+    pix = None if pixel is None else pixel[None]
+    if modello.bozza is not None:
+        dopo, visto, prob, _ = a_giri(modello, celle[None].float(), testo[None].float(), pad, pix, tau)
+        return dopo[0].cpu(), visto[0].cpu(), prob[0].cpu()
+    p, m, n = modello(celle[None].float(), testo[None].float(), pad, pixel=pix)
+    dopo = torch.where(torch.sigmoid(m.float()) > tau, n.argmax(-1), p.argmax(-1))
+    return dopo[0].cpu(), p.argmax(-1)[0].cpu(), torch.sigmoid(m.float())[0].cpu()
 
 
 def pannello(immagine, riquadri):
@@ -102,14 +107,17 @@ def mostra_esempio(modello, tau, ris, es, i, lib, file, frase=None):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--run", default="runs/m1_x2_pixel_40ep_seed0")
+    ap.add_argument("--run", default="runs/m1p_v2_med_free_v2_seed0")
     ap.add_argument("--esempio", type=int, default=0)
     ap.add_argument("--frase")
+    ap.add_argument("--tau", type=float, default=None,
+                    help="Soglia tau (se omessa usa quella del checkpoint; consigliata 0.55 per conteggi 4..8)")
     ap.add_argument("--uscita")
     ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     a = ap.parse_args()
-    modello, tau, conf = carica_modello(RADICE / a.run, a.device)
-    ris = Risorse.carica(a.device, conf.get("scala", 1), conf["modello"].get("dino", 0))
+    modello, tau_ck, conf = carica_modello(RADICE / a.run, a.device)
+    tau = tau_ck if a.tau is None else a.tau
+    ris = Risorse.carica(a.device, conf.get("scala", 2))
     es = carica_split("val", ris)
     file = Path(a.uscita) if a.uscita else RADICE / a.run / f"demo_{a.esempio}{'_frase' if a.frase else ''}.png"
     e = mostra_esempio(modello, tau, ris, es, a.esempio, Libreria.carica(), file, a.frase)

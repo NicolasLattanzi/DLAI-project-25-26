@@ -2,31 +2,27 @@ from dataclasses import replace
 
 import torch
 
-from leveledit.evaluate import is_correct
-from model.data import TIPI, prepara_batch
+from leveledit.evaluate import contesto, is_correct
+from leveledit.evaluate import griglia as griglia_codici
+from leveledit.instructions.programs import program_from_dict
+from leveledit.instructions.verifier import verify
+from model.data import NIENTE, TIPI, prepara_batch
 
 
-def griglia(percezione, modifica, nuovo, tau):
-    return torch.where(torch.sigmoid(modifica.float()) > tau, nuovo.argmax(-1), percezione.argmax(-1))
-
-
-@torch.no_grad()
-def predici(modello, ris, es, batch=512):
-    modello.eval()
-    n = len(es.record)
-    uscite = ([], [], [])
-    for a in range(0, n, batch):
-        b = prepara_batch(ris, es, torch.arange(a, min(a + batch, n)))
-        for lista, x in zip(uscite, modello(b["celle"], b["testo"], b["pad"], pixel=b["pixel"])):
-            lista.append(x.float().cpu())
-    return tuple(torch.cat(lista) for lista in uscite)
+def semantico(r, dopo):
+    basi, libs = contesto()
+    base = basi[r["base_id"]]
+    return verify(base, program_from_dict(r["program"]), griglia_codici(dopo), libs[base.gfx_group])[0]
 
 
 def misure(es, pred, perc):
     pred, perc = pred.cpu(), perc.cpu()
     prima, soluzioni, valide = es.prima.cpu(), es.soluzioni.cpu().long(), es.valide.cpu()
     n = len(es.record)
-    giuste = sum(is_correct(r, [TIPI[i] for i in pred[j].tolist()]) for j, r in enumerate(es.record))
+    dopo = [[TIPI[i] for i in pred[j].tolist()] for j in range(n)]
+    esatte = [is_correct(r, d) for r, d in zip(es.record, dopo)]
+    giuste = sum(esatte)
+    semantiche = sum(e or semantico(r, d) for e, r, d in zip(esatte, es.record, dopo))
     perc_ok = perc == prima
     cambiata = pred != prima
     in_soluzione = ((soluzioni >= 0) & valide[:, :, None]).any(1)
@@ -35,6 +31,7 @@ def misure(es, pred, perc):
     cambi_giusti = cambiata & in_soluzione
     return {
         "successo": giuste / n,
+        "successo_semantico": semantiche / n,
         "perc_celle": perc_ok.sum().item() / perc_ok.numel(),
         "perc_stanze": perc_ok.all(1).sum().item() / n,
         "non_richieste_media": non_richieste.sum().item() / n,
@@ -46,9 +43,17 @@ def misure(es, pred, perc):
 
 def parte(es, indici):
     t = torch.tensor(indici, dtype=torch.long, device=es.stanza.device)
-    return replace(es, stanza=es.stanza[t], frase=es.frase[t], prima=es.prima[t], soluzioni=es.soluzioni[t],
-                   valide=es.valide[t], record=[es.record[i] for i in indici],
-                   bioma=[es.bioma[i] for i in indici], origine=[es.origine[i] for i in indici])
+    return replace(
+        es,
+        stanza=es.stanza[t],
+        frase=es.frase[t],
+        prima=es.prima[t],
+        soluzioni=es.soluzioni[t],
+        valide=es.valide[t],
+        record=[es.record[i] for i in indici],
+        bioma=[es.bioma[i] for i in indici],
+        origine=[es.origine[i] for i in indici],
+    )
 
 
 def misure_per_gruppo(es, pred, perc, chiave):
@@ -61,68 +66,70 @@ def misure_per_gruppo(es, pred, perc, chiave):
     return out
 
 
-def scegli_tau(es, uscite, soglie):
-    p, m, n = uscite
-    perc = p.argmax(-1)
-    migliore = None
-    for tau in soglie:
-        g = misure(es, griglia(p, m, n, tau), perc)
-        if migliore is None or g["successo"] > migliore[1]["successo"]:
-            migliore = (tau, g)
-    return migliore
+@torch.no_grad()
+def a_giri(modello, celle, testo, pad, pixel, soglia, max_giri=80, perc_logits=None):
+    b = celle.shape[0]
+    dev = celle.device
+    if perc_logits is None:
+        perc_logits = modello.percepisci(celle, pixel)
+    perc = perc_logits.argmax(-1)
+    bozza = torch.full((b, 80), NIENTE, dtype=torch.long, device=dev)
+    prob = torch.zeros(b, 80, device=dev)
+    giri = torch.zeros(b, dtype=torch.long, device=dev)
+    attivi = torch.arange(b, device=dev)
+    while len(attivi):
+        m, n = modello.modifica_da_stato(
+            celle[attivi], perc_logits[attivi], testo[attivi], pad[attivi], bozza=bozza[attivi]
+        )
+        fissate = bozza[attivi] != NIENTE
+        s = torch.sigmoid(m.float())
+        prob[attivi] = torch.where(fissate, prob[attivi], s)
+        migliore, cella = s.masked_fill(fissate, -1.0).max(1)
+        avanti = (migliore > soglia) & (giri[attivi] < max_giri)
+        riga = torch.arange(len(attivi), device=dev)[avanti]
+        attivi, cella = attivi[avanti], cella[avanti]
+        bozza[attivi, cella] = n[riga, cella].argmax(-1)
+        giri[attivi] += 1
+    return torch.where(bozza != NIENTE, bozza, perc), perc, prob, giri
 
 
 @torch.no_grad()
-def predici_m1p(modello, ris, es, tau, max_giri=16, batch=512):
+def calcola_percezione(modello, ris, es, batch=512):
     modello.eval()
     n = len(es.record)
-    vuoto_idx = len(TIPI)
-    out_perc, out_mod, out_nuovo, out_giri = [], [], [], []
-
+    out = []
     for a in range(0, n, batch):
         b = prepara_batch(ris, es, torch.arange(a, min(a + batch, n)))
-        celle, pixel, testo, pad = b["celle"], b["pixel"], b["testo"], b["pad"]
-        bs, n_celle = celle.shape[0], 80
-        device = celle.device
+        out.append(modello.percepisci(b["celle"], b["pixel"]))
+    return torch.cat(out, dim=0)
 
-        bozza = torch.full((bs, n_celle), vuoto_idx, dtype=torch.long, device=device)
-        fissate = torch.zeros((bs, n_celle), dtype=torch.bool, device=device)
-        giri = torch.zeros(bs, dtype=torch.long, device=device)
 
-        p_logits, m_logits, n_logits = None, None, None
-        for _ in range(max_giri):
-            p_logits, m_logits, n_logits = modello(celle, testo, pad, bozza=bozza, pixel=pixel)
-            p_mod = torch.sigmoid(m_logits.float()).masked_fill(fissate, -1.0)
-            val_max, idx_max = p_mod.max(dim=1)
-            attivi = val_max > tau
-            if not attivi.any():
-                break
-            nuovi_tipi = n_logits.float().argmax(dim=-1)
-            for i in attivi.nonzero(as_tuple=True)[0].tolist():
-                c = int(idx_max[i].item())
-                bozza[i, c] = nuovi_tipi[i, c]
-                fissate[i, c] = True
-                giri[i] += 1
+@torch.no_grad()
+def predici_giri(modello, ris, es, soglia, batch=512, perc_cache=None):
+    modello.eval()
+    n = len(es.record)
+    uscite = ([], [], [])
+    for a in range(0, n, batch):
+        fine = min(a + batch, n)
+        b = prepara_batch(ris, es, torch.arange(a, fine))
+        pl = None if perc_cache is None else perc_cache[a:fine]
+        dopo, perc, _, giri = a_giri(modello, b["celle"], b["testo"], b["pad"], b["pixel"], soglia, perc_logits=pl)
+        for lista, x in zip(uscite, (dopo, perc, giri)):
+            lista.append(x.cpu())
+    return tuple(torch.cat(lista) for lista in uscite)
 
-        if p_logits is None:
-            p_logits, m_logits, n_logits = modello(celle, testo, pad, bozza=bozza, pixel=pixel)
 
-        # Forza la predizione finale sulle celle gia' fissate nella bozza
-        pred_tipi = n_logits.float().argmax(dim=-1)
-        m_finale = m_logits.float().clone()
-        p_finale = p_logits.float().clone()
-        if fissate.any():
-            m_finale = torch.where(fissate, torch.full_like(m_finale, 10.0), m_finale)
-            p_finale.scatter_(-1, bozza.clamp(max=len(TIPI) - 1).unsqueeze(-1), 10.0)
+def valuta(modello, ris, es, soglie):
+    """Evaluate all thresholds and tie-break near-ties in favor of semantic accuracy & mid-range tau (~0.55)."""
+    perc_cache = calcola_percezione(modello, ris, es)
+    candidati = []
+    for soglia in soglie:
+        pred, perc, giri = predici_giri(modello, ris, es, soglia, perc_cache=perc_cache)
+        mis = misure(es, pred, perc)
+        candidati.append((soglia, mis, pred, perc, giri))
+    max_succ = max(c[1]["successo"] for c in candidati)
+    vicini = [c for c in candidati if c[1]["successo"] >= max_succ - 0.002]
+    return max(vicini, key=lambda c: (c[1]["successo_semantico"], -abs(c[0] - 0.55)))
 
-        out_perc.append(p_finale.cpu())
-        out_mod.append(m_finale.cpu())
-        out_nuovo.append(pred_tipi.cpu())
-        out_giri.append(giri.cpu())
 
-    return (
-        torch.cat(out_perc),
-        torch.cat(out_mod),
-        torch.cat(out_nuovo),
-        torch.cat(out_giri),
-    )
+valuta_calibrata = valuta

@@ -19,6 +19,7 @@ class Libreria:
         self.immagini = immagini
         self.per_gruppo = defaultdict(list)
         self.cache = {}
+        self.fallback_cache = {}
         for k, r in enumerate(stanze):
             if r["split"] == "train":
                 self.per_gruppo[r["gfx_group"]].append((k, r["types"]))
@@ -46,6 +47,26 @@ class Libreria:
             self.cache[(gruppo, tipo)] = esempio[conta.most_common(1)[0][0]].copy() if conta else None
         return self.cache[(gruppo, tipo)]
 
+    def tile_globale(self, prefisso_gioco, tipo):
+        """Fallback sprite dallo stesso gioco o da qualunque gruppo gfx in train."""
+        key = (prefisso_gioco, tipo)
+        if key not in self.fallback_cache:
+            conta, esempio = Counter(), {}
+            for g, items in self.per_gruppo.items():
+                if prefisso_gioco is not None and not g.startswith(prefisso_gioco):
+                    continue
+                for k, tipi in items:
+                    for y in range(8):
+                        for x in range(10):
+                            if tipi[y][x] == tipo:
+                                p = quadratino(self.immagini[k], y, x)
+                                b = p.tobytes()
+                                conta[b] += 1
+                                if b not in esempio:
+                                    esempio[b] = p
+            self.fallback_cache[key] = esempio[conta.most_common(1)[0][0]].copy() if conta else None
+        return self.fallback_cache[key]
+
 
 def vicina(prima, tipo, y, x):
     celle = [(c // 10, c % 10) for c in range(80) if prima[c] == tipo]
@@ -54,17 +75,23 @@ def vicina(prima, tipo, y, x):
 
 def ridisegna(immagine, prima, dopo, gruppo, libreria):
     out = immagine.copy()
+    prefisso_gioco = gruppo.split(":")[0] + ":" if ":" in gruppo else None
     for c in range(80):
         if dopo[c] == prima[c]:
             continue
+        tipo = dopo[c]
         y, x = c // 10, c % 10
-        sorgente = vicina(prima, dopo[c], y, x)
+        sorgente = vicina(prima, tipo, y, x)
         if sorgente is not None:
             nuovo = quadratino(immagine, *sorgente)
         else:
-            nuovo = libreria.tile(gruppo, dopo[c])
+            nuovo = libreria.tile(gruppo, tipo)
+            if nuovo is None and prefisso_gioco is not None:
+                nuovo = libreria.tile_globale(prefisso_gioco, tipo)
+            if nuovo is None:
+                nuovo = libreria.tile_globale(None, tipo)
             if nuovo is None:
                 nuovo = np.empty((CELLA, CELLA, 3), np.uint8)
-                nuovo[:] = COLORI.get(dopo[c][0], (255, 0, 255))
+                nuovo[:] = COLORI.get(tipo[0], (255, 0, 255))
         out[y * CELLA:(y + 1) * CELLA, x * CELLA:(x + 1) * CELLA] = nuovo
     return out

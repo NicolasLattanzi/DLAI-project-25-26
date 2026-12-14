@@ -9,20 +9,19 @@ RADICE = Path(__file__).resolve().parents[2]
 DATI = RADICE / "data" / "dataset"
 TIPI = [t["code"] for t in json.loads((RADICE / "src" / "leveledit" / "types.json").read_text(encoding="utf-8"))]
 INDICE = {c: i for i, c in enumerate(TIPI)}
+NIENTE = len(TIPI)
 
 
-BLOCCHI_DINO = 12
-
-
-def file_vettori(scala, congelati=None):
+def file_vettori(scala):
     nome = "features_dinov3_s16" + ("" if scala == 1 else f"_x{scala}")
-    return DATI / (nome + ("" if congelati is None else f"_prefix{congelati}") + ".npy")
+    return DATI / f"{nome}.npy"
 
 
 def per_cella(celle, scala):
     n, _, d = celle.shape
     return np.ascontiguousarray(
-        celle.reshape(n, 8, scala, 10, scala, d).transpose(0, 1, 3, 2, 4, 5).reshape(n, 80, scala * scala * d))
+        celle.reshape(n, 8, scala, 10, scala, d).transpose(0, 1, 3, 2, 4, 5).reshape(n, 80, scala * scala * d)
+    )
 
 
 def celle_pixel(immagini):
@@ -42,24 +41,30 @@ class Risorse:
     device: str
 
     @classmethod
-    def carica(cls, device="cpu", scala=1, dino=0):
+    def carica(cls, device="cpu", scala=2, dino=0, flan_dir=None):
+        del dino  # Parametro mantenuto opzionale per compatibilita' con chiamanti esterni
         npz = np.load(DATI / "images.npz")
         ids = [str(i) for i in npz["ids"]]
         immagini = torch.from_numpy(npz["images"]).to(device)
-        if dino:
-            celle = torch.from_numpy(np.load(file_vettori(scala, BLOCCHI_DINO - dino))).to(device)
-        else:
-            celle = torch.from_numpy(per_cella(np.load(file_vettori(scala)), scala)).to(device)
-        meta = json.loads((DATI / "flan_t5" / "testi_flan_t5_base.json").read_text(encoding="utf-8"))
-        testo = torch.from_numpy(np.load(DATI / "flan_t5" / "testi_flan_t5_base.npy")).to(device)
+        celle = torch.from_numpy(per_cella(np.load(file_vettori(scala)), scala)).to(device)
+        flan_path = DATI / "flan_t5" if flan_dir is None else Path(flan_dir)
+        meta = json.loads((flan_path / "testi_flan_t5_base.json").read_text(encoding="utf-8"))
+        testo = torch.from_numpy(np.load(flan_path / "testi_flan_t5_base.npy")).to(device)
         bioma = {}
         with open(DATI / "rooms.jsonl", encoding="utf-8") as f:
             for riga in f:
                 r = json.loads(riga)
                 bioma[r["id"]] = r["biome"]
-        return cls(celle=celle, testo=testo, offset=torch.tensor(meta["offset"], dtype=torch.long, device=device),
-                   pos_stanza={s: k for k, s in enumerate(ids)}, pos_frase={t: k for k, t in enumerate(meta["testi"])},
-                   bioma=bioma, immagini=immagini, device=device)
+        return cls(
+            celle=celle,
+            testo=testo,
+            offset=torch.tensor(meta["offset"], dtype=torch.long, device=device),
+            pos_stanza={s: k for k, s in enumerate(ids)},
+            pos_frase={t: k for k, t in enumerate(meta["testi"])},
+            bioma=bioma,
+            immagini=immagini,
+            device=device,
+        )
 
 
 @dataclass
@@ -74,10 +79,13 @@ class Esempi:
     origine: list
 
 
-def carica_split(nome, ris, limite=None):
+def carica_split(nome, ris, limite=None, path=None):
     record = []
-    with open(DATI / f"dataset_{nome}.jsonl", encoding="utf-8") as f:
+    file_path = DATI / f"dataset_{nome}.jsonl" if path is None else Path(path)
+    with open(file_path, encoding="utf-8") as f:
         for riga in f:
+            if not riga.strip():
+                continue
             if limite is not None and len(record) >= limite:
                 break
             record.append(json.loads(riga))
@@ -86,7 +94,7 @@ def carica_split(nome, ris, limite=None):
     soluzioni = np.full((n, 80, 80), -1, dtype=np.int8)
     valide = np.zeros((n, 80), dtype=bool)
     for i, r in enumerate(record):
-        for k, s in enumerate(r["solutions"]):
+        for k, s in enumerate(r["solutions"][:80]):
             valide[i, k] = True
             for y, x, c in s["changes"]:
                 soluzioni[i, k, y * 10 + x] = INDICE[c]
@@ -101,12 +109,6 @@ def carica_split(nome, ris, limite=None):
         [ris.bioma[r["base_id"]] for r in record],
         [r["base_id"].split(":")[0] for r in record],
     )
-
-
-def solo_segnata(es):
-    valide = es.valide.clone()
-    valide[:, 1:] = False
-    return replace(es, valide=valide)
 
 
 def prepara_batch(ris, es, idx):
@@ -129,45 +131,25 @@ def prepara_batch(ris, es, idx):
         "valide": es.valide[idx],
     }
 
-def campiona_bozze(soluzioni, valide, p_vuota=0.25):
-    """
-    soluzioni: (B, K, 80) long con -1 dove non cambia, 0..28 per il nuovo tipo.
-    valide:    (B, K) bool.
-    Ritorna:
-      bozza:         (B, 80) long, valori in 0..28 se fissata, len(TIPI) (=29) se non fissata.
-      fissate:       (B, 80) bool, True dove la cella e' gia' nella bozza.
-      compatibili:   (B, K) bool, soluzioni valide che includono tutti i cambi della bozza.
-    """
-    B, K, C = soluzioni.shape
-    device = soluzioni.device
-    vuoto_idx = len(TIPI)
-    bozza = torch.full((B, C), vuoto_idx, dtype=torch.long, device=device)
-    fissate = torch.zeros((B, C), dtype=torch.bool, device=device)
-    compatibili = valide.clone()
 
-    for b in range(B):
-        idx_valide = valide[b].nonzero(as_tuple=True)[0]
-        if len(idx_valide) == 0:
-            compatibili[b] = False
-            continue
-
-        k_ancora = int(idx_valide[torch.randint(len(idx_valide), (1,), device=device)].item())
-        sol_ancora = soluzioni[b, k_ancora]
-        celle_mod = (sol_ancora >= 0).nonzero(as_tuple=True)[0]
-
-        if len(celle_mod) > 0 and torch.rand(1, device=device).item() >= p_vuota:
-            n_fissare = int(torch.randint(1, len(celle_mod) + 1, (1,), device=device).item())
-            perm = celle_mod[torch.randperm(len(celle_mod), device=device)]
-            scelte = perm[:n_fissare]
-            bozza[b, scelte] = sol_ancora[scelte]
-            fissate[b, scelte] = True
-
-        if fissate[b].any():
-            for k in idx_valide:
-                ki = int(k.item())
-                ok = (soluzioni[b, ki, fissate[b]] == bozza[b, fissate[b]]).all().item()
-                compatibili[b, ki] = bool(ok)
-            if not compatibili[b].any():
-                compatibili[b, k_ancora] = True
-
+def bozze(soluzioni, valide, p_completa=0.15):
+    """Campiona bozze parziali ribilanciate: p_completa di stati completi, il resto uniforme in 0..m-1."""
+    soluzioni = soluzioni.long()
+    b, k, c = soluzioni.shape
+    dev = soluzioni.device
+    scelta = torch.rand(b, k, device=dev).masked_fill(~valide, -1.0).argmax(1)
+    ancora = soluzioni[torch.arange(b, device=dev), scelta]
+    cambia = ancora >= 0
+    m = cambia.sum(1)
+    if p_completa is None:
+        quante = (torch.rand(b, device=dev) * (m + 1)).long()
+    else:
+        completa = (torch.rand(b, device=dev) < p_completa) & (m > 0)
+        parziale = (torch.rand(b, device=dev) * m.clamp(min=1)).long()
+        quante = torch.where(m > 0, torch.where(completa, m, parziale), torch.zeros_like(m))
+    chiave = torch.rand(b, c, device=dev).masked_fill(~cambia, 2.0)
+    posto = chiave.argsort(1).argsort(1)
+    fissate = cambia & (posto < quante[:, None])
+    bozza = torch.where(fissate, ancora, torch.full_like(ancora, NIENTE))
+    compatibili = valide & ((soluzioni == bozza[:, None, :]) | ~fissate[:, None, :]).all(2)
     return bozza, fissate, compatibili
