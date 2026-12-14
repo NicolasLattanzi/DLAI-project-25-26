@@ -1,3 +1,4 @@
+import gzip
 import json
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -81,8 +82,13 @@ class Esempi:
 
 def carica_split(nome, ris, limite=None, path=None):
     record = []
-    file_path = DATI / f"dataset_{nome}.jsonl" if path is None else Path(path)
-    with open(file_path, encoding="utf-8") as f:
+    if path is None:
+        raw = DATI / f"dataset_{nome}.jsonl"
+        file_path = raw if raw.exists() else DATI / f"dataset_{nome}.jsonl.gz"
+    else:
+        file_path = Path(path)
+    apri = gzip.open if file_path.suffix == ".gz" else open
+    with apri(file_path, "rt", encoding="utf-8") as f:
         for riga in f:
             if not riga.strip():
                 continue

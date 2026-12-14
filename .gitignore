@@ -9,6 +9,8 @@ third_party/
 
 data/dataset/*
 !data/dataset/dataset_*.jsonl
+data/dataset/dataset_train.jsonl
+!data/dataset/dataset_train.jsonl.gz
 !data/dataset/rooms.jsonl
 !data/dataset/images.npz
 !data/dataset/split.json

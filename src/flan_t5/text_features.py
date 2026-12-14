@@ -1,4 +1,5 @@
 import argparse
+import gzip
 import json
 import time
 from pathlib import Path
@@ -18,10 +19,12 @@ FILE = ["train", "val", "test_main", "test_compositional", "test_length", "test_
 def frasi_del_dataset(dati=DATI):
     frasi = set()
     for nome in FILE:
-        p = Path(dati) / f"dataset_{nome}.jsonl"
+        raw = Path(dati) / f"dataset_{nome}.jsonl"
+        p = raw if raw.exists() else Path(dati) / f"dataset_{nome}.jsonl.gz"
         if p.exists():
-            with open(p, encoding="utf-8") as f:
-                frasi.update(json.loads(riga)["text"] for riga in f)
+            apri = gzip.open if p.suffix == ".gz" else open
+            with apri(p, "rt", encoding="utf-8") as f:
+                frasi.update(json.loads(riga)["text"] for riga in f if riga.strip())
     return sorted(frasi)
 
 

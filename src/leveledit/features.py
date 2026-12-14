@@ -100,7 +100,7 @@ def extract_features(images, model_name=MODELLO, upscale=1, batch=256, model=Non
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--model", default=MODELLO)
-    ap.add_argument("--upscale", type=int, default=1)
+    ap.add_argument("--upscale", type=int, default=2)
     ap.add_argument("--batch", type=int, default=256)
     a = ap.parse_args()
     t0 = time.time()
