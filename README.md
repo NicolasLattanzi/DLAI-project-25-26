@@ -14,7 +14,7 @@ This is an example with the instruction "remove all enemies"
 
 [TRY THE DEMO!](https://nicolaslattanzi.github.io/DLAI-project-25-26/)
 
-**Dataset composition:** 5,485 rooms in total (`rooms.jsonl` and `images.npz`): 978 real rooms from *Link's Awakening* and *Zelda 1* (686 train, 99 validation, 193 test; they come from 999 usable rooms, of which 21 were dropped because their images are identical to other rooms) plus 4,507 rooms generated from the real training rooms (train only).
+**Dataset composition:** 5,485 rooms in total (`rooms.jsonl` and `images.npz`): 978 real rooms from *Link's Awakening* and *Zelda 1* (686 train, 99 validation, 193 test; they come from 999 usable roomss) plus 4,507 rooms generated from the real training rooms (train only). On top of these rooms, the dataset provides **241,863 instruction-edit examples** (**121,343** unique English instructions): **236,628** training examples (`dataset_train.jsonl.gz`, combining template instructions, Qwen2.5-7B-Instruct and Gemma 4 26B-A4B paraphrases, and 30,000 Free-Edit examples covering all 28 usable tile types, extended counts up to 8, geometric shapes, swaps, relative shifts, exceptions, and no-ops), **976** validation examples, and **4,259** held-out test examples (`1,837` main, `842` compositional, `665` length, `915` ambiguous).
 
 ---
 
