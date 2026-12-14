@@ -1,0 +1,689 @@
+{
+  "official": {
+    "data_v2": {
+      "test_main": {
+        "examples": 1837,
+        "success": 0.8737071311921611,
+        "semantic_success": 0.9673380511703865,
+        "perception_cells": 0.9993195427327164,
+        "perception_rooms": 0.9891126837234622,
+        "unrequested_per_example": 0.1567773543821448,
+        "zero_unrequested": 0.899292324442025,
+        "changes_in_solution": 2.752857920522591,
+        "right_type": 0.9928811548348824,
+        "turns": 2.864452838897705
+      },
+      "test_compositional": {
+        "examples": 842,
+        "success": 0.7850356294536817,
+        "semantic_success": 0.9251781472684085,
+        "perception_cells": 0.9992577197149644,
+        "perception_rooms": 0.9881235154394299,
+        "unrequested_per_example": 0.2494061757719715,
+        "zero_unrequested": 0.8087885985748219,
+        "changes_in_solution": 1.5985748218527316,
+        "right_type": 0.9858841010401189,
+        "turns": 1.7885985374450684
+      },
+      "test_length": {
+        "examples": 665,
+        "success": 0.3804511278195489,
+        "semantic_success": 0.46766917293233085,
+        "perception_cells": 0.9998496240601503,
+        "perception_rooms": 0.9984962406015038,
+        "unrequested_per_example": 0.31278195488721805,
+        "zero_unrequested": 0.7729323308270677,
+        "changes_in_solution": 4.425563909774436,
+        "right_type": 0.9697587495752633,
+        "turns": 4.726315975189209
+      },
+      "test_ambiguous": {
+        "examples": 915,
+        "success": 0.8830601092896175,
+        "semantic_success": 0.9726775956284153,
+        "perception_cells": 0.9993169398907104,
+        "perception_rooms": 0.9890710382513661,
+        "unrequested_per_example": 0.15956284153005465,
+        "zero_unrequested": 0.9005464480874317,
+        "changes_in_solution": 1.8907103825136613,
+        "right_type": 0.9947976878612717,
+        "turns": 1.9956283569335938
+      }
+    },
+    "free_edit_v1": {
+      "test_main": {
+        "examples": 1837,
+        "success": 0.8649972781709309,
+        "semantic_success": 0.9531845400108874,
+        "perception_cells": 0.9991834512792597,
+        "perception_rooms": 0.9782253674469243,
+        "unrequested_per_example": 0.15514425694066414,
+        "zero_unrequested": 0.8976592270005443,
+        "changes_in_solution": 2.730538922155689,
+        "right_type": 0.9942185007974481,
+        "turns": 2.8317909240722656
+      },
+      "test_compositional": {
+        "examples": 842,
+        "success": 0.7933491686460807,
+        "semantic_success": 0.9073634204275535,
+        "perception_cells": 0.9991241092636579,
+        "perception_rooms": 0.9774346793349169,
+        "unrequested_per_example": 0.2209026128266033,
+        "zero_unrequested": 0.83729216152019,
+        "changes_in_solution": 1.5926365795724466,
+        "right_type": 0.9858314690529456,
+        "turns": 1.743467926979065
+      },
+      "test_length": {
+        "examples": 665,
+        "success": 0.2736842105263158,
+        "semantic_success": 0.32781954887218046,
+        "perception_cells": 0.9998496240601503,
+        "perception_rooms": 0.9984962406015038,
+        "unrequested_per_example": 0.21503759398496242,
+        "zero_unrequested": 0.8315789473684211,
+        "changes_in_solution": 4.039097744360903,
+        "right_type": 0.9664929262844378,
+        "turns": 4.242105484008789
+      },
+      "test_ambiguous": {
+        "examples": 915,
+        "success": 0.8688524590163934,
+        "semantic_success": 0.9442622950819672,
+        "perception_cells": 0.9991803278688525,
+        "perception_rooms": 0.9781420765027322,
+        "unrequested_per_example": 0.1551912568306011,
+        "zero_unrequested": 0.9027322404371585,
+        "changes_in_solution": 1.881967213114754,
+        "right_type": 0.9912891986062717,
+        "turns": 1.971584677696228
+      }
+    },
+    "free_edit_v2_med": {
+      "test_main": {
+        "examples": 1837,
+        "success": 0.8840500816548721,
+        "semantic_success": 0.9722373434948285,
+        "perception_cells": 0.999251497005988,
+        "perception_rooms": 0.9836690255851932,
+        "unrequested_per_example": 0.150789330430049,
+        "zero_unrequested": 0.904735982580294,
+        "changes_in_solution": 2.7403375068045728,
+        "right_type": 0.9934445768772348,
+        "turns": 2.840500831604004
+      },
+      "test_compositional": {
+        "examples": 842,
+        "success": 0.7921615201900237,
+        "semantic_success": 0.9394299287410927,
+        "perception_cells": 0.9992577197149644,
+        "perception_rooms": 0.9881235154394299,
+        "unrequested_per_example": 0.23515439429928742,
+        "zero_unrequested": 0.8242280285035629,
+        "changes_in_solution": 1.6045130641330165,
+        "right_type": 0.9851961509992598,
+        "turns": 1.7802850008010864
+      },
+      "test_length": {
+        "examples": 665,
+        "success": 0.3744360902255639,
+        "semantic_success": 0.4631578947368421,
+        "perception_cells": 0.9997556390977443,
+        "perception_rooms": 0.9909774436090225,
+        "unrequested_per_example": 0.23308270676691728,
+        "zero_unrequested": 0.8,
+        "changes_in_solution": 4.1533834586466165,
+        "right_type": 0.9674149167270094,
+        "turns": 4.366917133331299
+      },
+      "test_ambiguous": {
+        "examples": 915,
+        "success": 0.8786885245901639,
+        "semantic_success": 0.9650273224043716,
+        "perception_cells": 0.9992486338797815,
+        "perception_rooms": 0.9836065573770492,
+        "unrequested_per_example": 0.15846994535519127,
+        "zero_unrequested": 0.9038251366120219,
+        "changes_in_solution": 1.8612021857923498,
+        "right_type": 0.9900176159718145,
+        "turns": 1.95956289768219
+      }
+    }
+  },
+  "human_50": {
+    "data_v2": {
+      "tau": 0.5,
+      "epoch": 19,
+      "strict_pct": 82.0,
+      "semantic_pct": 94.0,
+      "perc_rooms_pct": 100.0,
+      "unreq_per_ex": 0.18,
+      "turns": 3.36
+    },
+    "free_edit_v1": {
+      "tau": 0.9,
+      "epoch": 16,
+      "strict_pct": 84.0,
+      "semantic_pct": 92.0,
+      "perc_rooms_pct": 100.0,
+      "unreq_per_ex": 0.14,
+      "turns": 3.32
+    },
+    "free_edit_v2_med": {
+      "tau": 0.8,
+      "epoch": 22,
+      "strict_pct": 84.0,
+      "semantic_pct": 96.0,
+      "perc_rooms_pct": 98.0,
+      "unreq_per_ex": 0.14,
+      "turns": 3.28
+    }
+  },
+  "free_edit_seen": {
+    "data_v2": {
+      "strict_pct": 12.5,
+      "strict_hits": 3,
+      "total": 24,
+      "mean_cell_f1": 0.1283
+    },
+    "free_edit_v1": {
+      "strict_pct": 100.0,
+      "strict_hits": 24,
+      "total": 24,
+      "mean_cell_f1": 1.0
+    },
+    "free_edit_v2_med": {
+      "strict_pct": 100.0,
+      "strict_hits": 24,
+      "total": 24,
+      "mean_cell_f1": 1.0
+    }
+  },
+  "free_edit_zero_shot": {
+    "data_v2": {
+      "strict_pct": 25.0,
+      "strict_hits": 4,
+      "total": 16,
+      "mean_cell_f1": 0.2734
+    },
+    "free_edit_v1": {
+      "strict_pct": 100.0,
+      "strict_hits": 16,
+      "total": 16,
+      "mean_cell_f1": 1.0
+    },
+    "free_edit_v2_med": {
+      "strict_pct": 100.0,
+      "strict_hits": 16,
+      "total": 16,
+      "mean_cell_f1": 1.0
+    }
+  },
+  "v2_capabilities": {
+    "summary": {
+      "data_v2": {
+        "strict_pct": 5.0,
+        "strict_hits": 1,
+        "total": 20,
+        "mean_cell_f1": 0.2587
+      },
+      "free_edit_v1": {
+        "strict_pct": 5.0,
+        "strict_hits": 1,
+        "total": 20,
+        "mean_cell_f1": 0.4169
+      },
+      "free_edit_v2_med": {
+        "strict_pct": 75.0,
+        "strict_hits": 15,
+        "total": 20,
+        "mean_cell_f1": 0.9494
+      }
+    },
+    "cases": [
+      {
+        "base_id": "LA:020",
+        "kind": "geom",
+        "slug": "smiley_pits",
+        "prompt": "draw a smiley face of pits",
+        "strict": true,
+        "cell_f1": 1.0,
+        "expected_cells": 8,
+        "pred_cells": 8,
+        "diff_summary": {
+          ".F->~H": 6,
+          "#R->~H": 1,
+          "#C->~H": 1
+        },
+        "turns": 8
+      },
+      {
+        "base_id": "LA:021",
+        "kind": "geom",
+        "slug": "clear_smiley_pits",
+        "prompt": "clear the room and draw a smiley face of pits",
+        "strict": true,
+        "cell_f1": 1.0,
+        "expected_cells": 31,
+        "pred_cells": 31,
+        "diff_summary": {
+          "#C->.F": 10,
+          ".G->.F": 6,
+          ".F->~H": 5,
+          "BU->.F": 4,
+          "MM->~H": 2,
+          ".T->~H": 1,
+          "ED->.F": 1,
+          ".T->.F": 1,
+          "MM->.F": 1
+        },
+        "turns": 31
+      },
+      {
+        "base_id": "LA:030",
+        "kind": "geom",
+        "slug": "heart_lava",
+        "prompt": "draw a heart of lava",
+        "strict": true,
+        "cell_f1": 1.0,
+        "expected_cells": 14,
+        "pred_cells": 14,
+        "diff_summary": {
+          ".F->~L": 6,
+          "~H->~L": 3,
+          ".G->~L": 2,
+          "MM->~L": 1,
+          "#H->~L": 1,
+          "#W->~L": 1
+        },
+        "turns": 14
+      },
+      {
+        "base_id": "LA:031",
+        "kind": "geom",
+        "slug": "cross_water",
+        "prompt": "make a cross of water in the room",
+        "strict": true,
+        "cell_f1": 1.0,
+        "expected_cells": 11,
+        "pred_cells": 11,
+        "diff_summary": {
+          "#T->~W": 5,
+          ".F->~W": 3,
+          "~H->~W": 1,
+          "#H->~W": 1,
+          ".G->~W": 1
+        },
+        "turns": 11
+      },
+      {
+        "base_id": "LA:044",
+        "kind": "geom",
+        "slug": "checker_pits",
+        "prompt": "make a checkerboard pattern of pits",
+        "strict": true,
+        "cell_f1": 1.0,
+        "expected_cells": 16,
+        "pred_cells": 16,
+        "diff_summary": {
+          ".F->~H": 9,
+          "#T->~H": 5,
+          ".G->~H": 1,
+          "#R->~H": 1
+        },
+        "turns": 16
+      },
+      {
+        "base_id": "LA:045",
+        "kind": "geom",
+        "slug": "frame_torches",
+        "prompt": "frame the room with torches",
+        "strict": true,
+        "cell_f1": 1.0,
+        "expected_cells": 24,
+        "pred_cells": 24,
+        "diff_summary": {
+          "#T->#F": 8,
+          ".F->#F": 5,
+          "#C->#F": 4,
+          ".G->#F": 4,
+          "ED->#F": 1,
+          "#H->#F": 1,
+          "#R->#F": 1
+        },
+        "turns": 24
+      },
+      {
+        "base_id": "LA:046",
+        "kind": "geom",
+        "slug": "corners_pots",
+        "prompt": "put a pot in every corner",
+        "strict": true,
+        "cell_f1": 1.0,
+        "expected_cells": 4,
+        "pred_cells": 4,
+        "diff_summary": {
+          ".F->BV": 2,
+          "#T->BV": 1,
+          "#W->BV": 1
+        },
+        "turns": 4
+      },
+      {
+        "base_id": "LA:047",
+        "kind": "geom",
+        "slug": "hline_lava",
+        "prompt": "put a horizontal line of lava across the middle",
+        "strict": true,
+        "cell_f1": 1.0,
+        "expected_cells": 8,
+        "pred_cells": 8,
+        "diff_summary": {
+          ".F->~L": 5,
+          "#W->~L": 2,
+          "#T->~L": 1
+        },
+        "turns": 8
+      },
+      {
+        "base_id": "LA:115",
+        "kind": "surround",
+        "slug": "surround_chest_pits",
+        "prompt": "surround the chest with pits",
+        "strict": false,
+        "cell_f1": 0.9412,
+        "expected_cells": 8,
+        "pred_cells": 9,
+        "diff_summary": {
+          ".F->~H": 7,
+          "#S->~H": 2
+        },
+        "turns": 9
+      },
+      {
+        "base_id": "LA:048",
+        "kind": "add_cnt",
+        "slug": "add_5_pots",
+        "prompt": "add 5 pots in the room",
+        "strict": false,
+        "cell_f1": 0.8889,
+        "expected_cells": 5,
+        "pred_cells": 4,
+        "diff_summary": {
+          ".F->BV": 4
+        },
+        "turns": 4
+      },
+      {
+        "base_id": "LA:049",
+        "kind": "add_cnt",
+        "slug": "add_4_enemies",
+        "prompt": "add four enemies in the room",
+        "strict": false,
+        "cell_f1": 0.8571,
+        "expected_cells": 4,
+        "pred_cells": 3,
+        "diff_summary": {
+          ".F->MM": 3
+        },
+        "turns": 3
+      },
+      {
+        "base_id": "LA:072",
+        "kind": "leave_only",
+        "slug": "leave_only_1_enemy",
+        "prompt": "leave only 1 enemy",
+        "strict": true,
+        "cell_f1": 1.0,
+        "expected_cells": 2,
+        "pred_cells": 2,
+        "diff_summary": {
+          "MM->.F": 2
+        },
+        "turns": 2
+      },
+      {
+        "base_id": "LA:16C",
+        "kind": "swap",
+        "slug": "swap_pots_blocks",
+        "prompt": "swap all pots and blocks",
+        "strict": true,
+        "cell_f1": 1.0,
+        "expected_cells": 3,
+        "pred_cells": 3,
+        "diff_summary": {
+          "BV->BP": 2,
+          "BP->BV": 1
+        },
+        "turns": 3
+      },
+      {
+        "base_id": "LA:054",
+        "kind": "shift",
+        "slug": "shift_enemy_1_left",
+        "prompt": "move the enemy 1 tile left",
+        "strict": true,
+        "cell_f1": 1.0,
+        "expected_cells": 2,
+        "pred_cells": 2,
+        "diff_summary": {
+          "MM->.F": 1,
+          ".F->MM": 1
+        },
+        "turns": 2
+      },
+      {
+        "base_id": "LA:140",
+        "kind": "shift",
+        "slug": "shift_pot_2_right",
+        "prompt": "move the leftmost pot 2 tiles right",
+        "strict": false,
+        "cell_f1": 0.5,
+        "expected_cells": 2,
+        "pred_cells": 2,
+        "diff_summary": {
+          "BV->.F": 1,
+          ".F->BV": 1
+        },
+        "turns": 2
+      },
+      {
+        "base_id": "LA:073",
+        "kind": "except_ext",
+        "slug": "remove_enemies_except_leftmost",
+        "prompt": "remove all enemies except the leftmost one",
+        "strict": false,
+        "cell_f1": 0.8,
+        "expected_cells": 2,
+        "pred_cells": 3,
+        "diff_summary": {
+          "MM->.F": 3
+        },
+        "turns": 3
+      },
+      {
+        "base_id": "LA:089",
+        "kind": "except_zone",
+        "slug": "pits_to_lava_except_center",
+        "prompt": "change all pits to lava except in the center",
+        "strict": true,
+        "cell_f1": 1.0,
+        "expected_cells": 1,
+        "pred_cells": 1,
+        "diff_summary": {
+          "~H->~L": 1
+        },
+        "turns": 1
+      },
+      {
+        "base_id": "LA:090",
+        "kind": "comp_25",
+        "slug": "wipe_bushes_fill_br_water",
+        "prompt": "wipe out all the bushes, then fill the bottom-right corner with water",
+        "strict": true,
+        "cell_f1": 1.0,
+        "expected_cells": 13,
+        "pred_cells": 13,
+        "diff_summary": {
+          ".F->~W": 8,
+          "#T->~W": 3,
+          "#W->~W": 1,
+          "BU->.F": 1
+        },
+        "turns": 13
+      },
+      {
+        "base_id": "LA:055",
+        "kind": "split_zones",
+        "slug": "left_water_right_lava",
+        "prompt": "fill the left half with water and fill the right half with lava",
+        "strict": true,
+        "cell_f1": 1.0,
+        "expected_cells": 48,
+        "pred_cells": 48,
+        "diff_summary": {
+          ".F->~L": 17,
+          ".F->~W": 13,
+          "#T->~W": 9,
+          "#T->~L": 6,
+          "#R->~L": 1,
+          "#R->~W": 1,
+          "~H->~W": 1
+        },
+        "turns": 48
+      },
+      {
+        "base_id": "LA:056",
+        "kind": "noop",
+        "slug": "noop_remove_lava",
+        "prompt": "remove all lava",
+        "strict": true,
+        "cell_f1": 1.0,
+        "expected_cells": 0,
+        "pred_cells": 0,
+        "diff_summary": {},
+        "turns": 0
+      }
+    ]
+  },
+  "v2_zero_shot": {
+    "summary": {
+      "data_v2": {
+        "strict_pct": 0.0,
+        "strict_hits": 0,
+        "total": 6,
+        "mean_cell_f1": 0.0303
+      },
+      "free_edit_v1": {
+        "strict_pct": 0.0,
+        "strict_hits": 0,
+        "total": 6,
+        "mean_cell_f1": 0.1333
+      },
+      "free_edit_v2_med": {
+        "strict_pct": 66.7,
+        "strict_hits": 4,
+        "total": 6,
+        "mean_cell_f1": 0.9109
+      }
+    },
+    "cases": [
+      {
+        "base_id": "LA:057",
+        "kind": "geom",
+        "slug": "zs_smiley_lava",
+        "prompt": "draw a smiley face of lava",
+        "strict": true,
+        "cell_f1": 1.0,
+        "expected_cells": 8,
+        "pred_cells": 8,
+        "diff_summary": {
+          ".F->~L": 5,
+          "#W->~L": 3
+        },
+        "turns": 8
+      },
+      {
+        "base_id": "LA:058",
+        "kind": "geom",
+        "slug": "zs_smiley_keys",
+        "prompt": "make a smiley face out of keys",
+        "strict": true,
+        "cell_f1": 1.0,
+        "expected_cells": 8,
+        "pred_cells": 8,
+        "diff_summary": {
+          ".F->KK": 4,
+          "#H->KK": 2,
+          "MM->KK": 1,
+          "#T->KK": 1
+        },
+        "turns": 8
+      },
+      {
+        "base_id": "LA:059",
+        "kind": "geom",
+        "slug": "zs_heart_pots",
+        "prompt": "draw a heart of pots",
+        "strict": false,
+        "cell_f1": 0.9655,
+        "expected_cells": 14,
+        "pred_cells": 15,
+        "diff_summary": {
+          ".F->BV": 6,
+          "#H->BV": 5,
+          "#W->BV": 2,
+          ".F->#W": 1,
+          "ED->BV": 1
+        },
+        "turns": 14
+      },
+      {
+        "base_id": "LA:16D",
+        "kind": "swap",
+        "slug": "zs_swap_pots_enemies",
+        "prompt": "swap all pots and enemies",
+        "strict": true,
+        "cell_f1": 1.0,
+        "expected_cells": 6,
+        "pred_cells": 6,
+        "diff_summary": {
+          "MM->BV": 3,
+          "BV->MM": 3
+        },
+        "turns": 6
+      },
+      {
+        "base_id": "LA:170",
+        "kind": "swap",
+        "slug": "zs_swap_pits_pillars",
+        "prompt": "swap all pits and pillars",
+        "strict": true,
+        "cell_f1": 1.0,
+        "expected_cells": 22,
+        "pred_cells": 22,
+        "diff_summary": {
+          "~H->#P": 13,
+          "#P->~H": 9
+        },
+        "turns": 22
+      },
+      {
+        "base_id": "LA:171",
+        "kind": "comp_24",
+        "slug": "zs_nuke_swap_lava",
+        "prompt": "yo nuke every monster and swap all the pots for lava",
+        "strict": false,
+        "cell_f1": 0.5,
+        "expected_cells": 4,
+        "pred_cells": 4,
+        "diff_summary": {
+          "MM->.S": 2,
+          "BV->~L": 2
+        },
+        "turns": 4
+      }
+    ]
+  }
+}

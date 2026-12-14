@@ -1,0 +1,135 @@
+{
+  "best_epoch": 22,
+  "tau": 0.8,
+  "val": {
+    "success": 0.8545081967213115,
+    "semantic_success": 0.9559426229508197,
+    "perception_cells": 0.9988473360655737,
+    "perception_rooms": 0.9692622950819673,
+    "unrequested_per_example": 0.19262295081967212,
+    "zero_unrequested": 0.8831967213114754,
+    "changes_in_solution": 2.3360655737704916,
+    "right_type": 0.9885964912280701,
+    "turns": 2.4364755153656006
+  },
+  "groups": {
+    "biome": {
+      "open": {
+        "success": 0.8458244111349036,
+        "semantic_success": 0.9550321199143469,
+        "perception_cells": 0.9978586723768736,
+        "perception_rooms": 0.9571734475374732,
+        "unrequested_per_example": 0.2826552462526767,
+        "zero_unrequested": 0.867237687366167,
+        "changes_in_solution": 2.423982869379015,
+        "right_type": 0.991166077738516
+      },
+      "houses": {
+        "success": 0.64,
+        "semantic_success": 0.78,
+        "perception_cells": 0.9975,
+        "perception_rooms": 0.8,
+        "unrequested_per_example": 0.4,
+        "zero_unrequested": 0.66,
+        "changes_in_solution": 1.82,
+        "right_type": 0.978021978021978
+      },
+      "caves": {
+        "success": 0.8555555555555555,
+        "semantic_success": 0.9444444444444444,
+        "perception_cells": 1.0,
+        "perception_rooms": 1.0,
+        "unrequested_per_example": 0.05555555555555555,
+        "zero_unrequested": 0.9444444444444444,
+        "changes_in_solution": 2.411111111111111,
+        "right_type": 0.9769585253456221
+      },
+      "dungeon": {
+        "success": 0.8943089430894309,
+        "semantic_success": 0.983739837398374,
+        "perception_cells": 1.0,
+        "perception_rooms": 1.0,
+        "unrequested_per_example": 0.08401084010840108,
+        "zero_unrequested": 0.9186991869918699,
+        "changes_in_solution": 2.2764227642276422,
+        "right_type": 0.9892857142857143
+      }
+    },
+    "origin": {
+      "LA": {
+        "success": 0.8024263431542461,
+        "semantic_success": 0.92894280762565,
+        "perception_cells": 0.9980502599653379,
+        "perception_rooms": 0.9480069324090121,
+        "unrequested_per_example": 0.2755632582322357,
+        "zero_unrequested": 0.8474870017331022,
+        "changes_in_solution": 2.3604852686308493,
+        "right_type": 0.9823788546255506
+      },
+      "Z1": {
+        "success": 0.9298245614035088,
+        "semantic_success": 0.9949874686716792,
+        "perception_cells": 1.0,
+        "perception_rooms": 1.0,
+        "unrequested_per_example": 0.07268170426065163,
+        "zero_unrequested": 0.9348370927318296,
+        "changes_in_solution": 2.300751879699248,
+        "right_type": 0.9978213507625272
+      }
+    }
+  },
+  "parameters": 36457659,
+  "epochs_done": 25,
+  "minutes_per_epoch": 2.0372126094500222,
+  "test": {
+    "test_main": {
+      "examples": 1837,
+      "success": 0.8840500816548721,
+      "semantic_success": 0.9722373434948285,
+      "perception_cells": 0.999251497005988,
+      "perception_rooms": 0.9836690255851932,
+      "unrequested_per_example": 0.150789330430049,
+      "zero_unrequested": 0.904735982580294,
+      "changes_in_solution": 2.7403375068045728,
+      "right_type": 0.9934445768772348,
+      "turns": 2.840500831604004
+    },
+    "test_compositional": {
+      "examples": 842,
+      "success": 0.7921615201900237,
+      "semantic_success": 0.9394299287410927,
+      "perception_cells": 0.9992577197149644,
+      "perception_rooms": 0.9881235154394299,
+      "unrequested_per_example": 0.23515439429928742,
+      "zero_unrequested": 0.8242280285035629,
+      "changes_in_solution": 1.6045130641330165,
+      "right_type": 0.9851961509992598,
+      "turns": 1.7802850008010864
+    },
+    "test_length": {
+      "examples": 665,
+      "success": 0.3744360902255639,
+      "semantic_success": 0.4631578947368421,
+      "perception_cells": 0.9997556390977443,
+      "perception_rooms": 0.9909774436090225,
+      "unrequested_per_example": 0.23308270676691728,
+      "zero_unrequested": 0.8,
+      "changes_in_solution": 4.1533834586466165,
+      "right_type": 0.9674149167270094,
+      "turns": 4.366917133331299
+    },
+    "test_ambiguous": {
+      "examples": 915,
+      "success": 0.8786885245901639,
+      "semantic_success": 0.9650273224043716,
+      "perception_cells": 0.9992486338797815,
+      "perception_rooms": 0.9836065573770492,
+      "unrequested_per_example": 0.15846994535519127,
+      "zero_unrequested": 0.9038251366120219,
+      "changes_in_solution": 1.8612021857923498,
+      "right_type": 0.9900176159718145,
+      "turns": 1.95956289768219
+    }
+  },
+  "total_minutes": 51.38445521593094
+}

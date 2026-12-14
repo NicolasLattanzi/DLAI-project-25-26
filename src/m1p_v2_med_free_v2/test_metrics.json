@@ -1,0 +1,50 @@
+{
+  "test_main": {
+    "examples": 1837,
+    "success": 0.8840500816548721,
+    "semantic_success": 0.9722373434948285,
+    "perception_cells": 0.999251497005988,
+    "perception_rooms": 0.9836690255851932,
+    "unrequested_per_example": 0.150789330430049,
+    "zero_unrequested": 0.904735982580294,
+    "changes_in_solution": 2.7403375068045728,
+    "right_type": 0.9934445768772348,
+    "turns": 2.840500831604004
+  },
+  "test_compositional": {
+    "examples": 842,
+    "success": 0.7921615201900237,
+    "semantic_success": 0.9394299287410927,
+    "perception_cells": 0.9992577197149644,
+    "perception_rooms": 0.9881235154394299,
+    "unrequested_per_example": 0.23515439429928742,
+    "zero_unrequested": 0.8242280285035629,
+    "changes_in_solution": 1.6045130641330165,
+    "right_type": 0.9851961509992598,
+    "turns": 1.7802850008010864
+  },
+  "test_length": {
+    "examples": 665,
+    "success": 0.3744360902255639,
+    "semantic_success": 0.4631578947368421,
+    "perception_cells": 0.9997556390977443,
+    "perception_rooms": 0.9909774436090225,
+    "unrequested_per_example": 0.23308270676691728,
+    "zero_unrequested": 0.8,
+    "changes_in_solution": 4.1533834586466165,
+    "right_type": 0.9674149167270094,
+    "turns": 4.366917133331299
+  },
+  "test_ambiguous": {
+    "examples": 915,
+    "success": 0.8786885245901639,
+    "semantic_success": 0.9650273224043716,
+    "perception_cells": 0.9992486338797815,
+    "perception_rooms": 0.9836065573770492,
+    "unrequested_per_example": 0.15846994535519127,
+    "zero_unrequested": 0.9038251366120219,
+    "changes_in_solution": 1.8612021857923498,
+    "right_type": 0.9900176159718145,
+    "turns": 1.95956289768219
+  }
+}
