@@ -22,6 +22,7 @@ class Libreria:
         self.per_gruppo = defaultdict(list)
         self.cache = {}
         self.fallback_cache = {}
+        self.door_cache = {}
         for k, r in enumerate(stanze):
             if r["split"] == "train":
                 self.per_gruppo[r["gfx_group"]].append((k, r["types"]))
@@ -68,6 +69,65 @@ class Libreria:
                                     esempio[b] = p
             self.fallback_cache[key] = esempio[conta.most_common(1)[0][0]].copy() if conta else None
         return self.fallback_cache[key]
+
+    def door_pair(self, gruppo, tipo, lato):
+        """Coppia (tile0, tile1) per porte .O/DK centrate sui 4 bordi (T/B/L/R), con flip speculare se manca."""
+        key = (gruppo, tipo, lato)
+        if key not in self.door_cache:
+            opp = {"L": "R", "R": "L", "T": "B", "B": "T"}[lato]
+            per_lato = {lato: Counter(), opp: Counter()}
+            esempio = {}
+            sorgenti = self.per_gruppo.get(gruppo, [])
+            for k, tipi in sorgenti:
+                im = self.immagini[k]
+                for y in range(8):
+                    for x in range(10):
+                        if tipi[y][x] != tipo:
+                            continue
+                        slot = _door_slot(y, x)
+                        if slot is None or slot[0] not in per_lato:
+                            continue
+                        s, (y0, x0), (y1, x1) = slot
+                        p0, p1 = quadratino(im, y0, x0), quadratino(im, y1, x1)
+                        b = (p0.tobytes(), p1.tobytes())
+                        per_lato[s][b] += 1
+                        if b not in esempio:
+                            esempio[b] = (p0.copy(), p1.copy())
+            if per_lato[lato]:
+                self.door_cache[key] = esempio[per_lato[lato].most_common(1)[0][0]]
+            elif per_lato[opp]:
+                a, b = esempio[per_lato[opp].most_common(1)[0][0]]
+                if opp in ("L", "R"):
+                    self.door_cache[key] = (a[:, ::-1, :].copy(), b[:, ::-1, :].copy())
+                else:
+                    self.door_cache[key] = (a[::-1, :, :].copy(), b[::-1, :, :].copy())
+            else:
+                self.door_cache[key] = None
+        return self.door_cache[key]
+
+
+def _door_center_px(y, x):
+    if y == 0 and x in (4, 5):
+        return 0, 72
+    if y == 7 and x in (4, 5):
+        return 112, 72
+    if x == 0 and y in (3, 4):
+        return 56, 0
+    if x == 9 and y in (3, 4):
+        return 56, 144
+    return None
+
+
+def _door_slot(y, x):
+    if y == 0 and x in (4, 5):
+        return "T", (0, 4), (0, 5)
+    if y == 7 and x in (4, 5):
+        return "B", (7, 4), (7, 5)
+    if x == 0 and y in (3, 4):
+        return "L", (3, 0), (4, 0)
+    if x == 9 and y in (3, 4):
+        return "R", (3, 9), (4, 9)
+    return None
 
 
 def vicina(prima, tipo, y, x):
@@ -137,6 +197,26 @@ def ridisegna(immagine, prima, dopo, gruppo, libreria):
             continue
         tipo = dopo[c]
         y, x = c // 10, c % 10
+        if tipo == ".O":
+            px_pos = _door_center_px(y, x)
+            if px_pos is not None:
+                sorg_f = vicina(prima, ".F", y, x)
+                fl = quadratino(immagine, *sorg_f) if sorg_f is not None else libreria.tile(gruppo, ".F")
+                if fl is not None:
+                    py0, px0 = px_pos
+                    out[py0:py0 + CELLA, px0:px0 + CELLA] = fl
+                    continue
+        if tipo == "DK":
+            slot = _door_slot(y, x)
+            if slot is not None:
+                lato, (y0, x0), (y1, x1) = slot
+                pair = libreria.door_pair(gruppo, tipo, lato)
+                if pair is not None:
+                    out[y0 * CELLA:(y0 + 1) * CELLA, x0 * CELLA:(x0 + 1) * CELLA] = pair[0]
+                    p_cell = (y1 * 10 + x1) if (y, x) == (y0, x0) else (y0 * 10 + x0)
+                    if (dopo[p_cell] == prima[p_cell] and prima[p_cell] == "#W") or (y, x) == (y1, x1):
+                        out[y1 * CELLA:(y1 + 1) * CELLA, x1 * CELLA:(x1 + 1) * CELLA] = pair[1]
+                    continue
         sorgente = vicina(prima, tipo, y, x)
         if sorgente is not None:
             nuovo = quadratino(immagine, *sorgente)

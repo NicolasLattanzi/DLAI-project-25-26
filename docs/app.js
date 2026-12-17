@@ -52,8 +52,8 @@ async function init() {
   feats = new Float32Array(f16.length);
   for (let i = 0; i < f16.length; i++) feats[i] = half2float(f16[i]);
   images = await fetchBuf("data/images.bin");
-  tilesMeta = await (await fetch("data/tiles.json")).json();
-  tilesBin = await fetchBuf("data/tiles.bin");
+  tilesMeta = await (await fetch("data/tiles.json?v=2")).json();
+  tilesBin = await fetchBuf("data/tiles.bin?v=2");
   meta = await (await fetch("models/meta.json")).json();
   tau = meta.tau;
 
@@ -227,6 +227,33 @@ function libTile(group, biome, code) {
   return tilesBin.subarray(idx * sz, (idx + 1) * sz);
 }
 
+function doorSlot(y, x) {
+  if (y === 0 && (x === 4 || x === 5)) return ["T", [0, 4], [0, 5]];
+  if (y === 7 && (x === 4 || x === 5)) return ["B", [7, 4], [7, 5]];
+  if (x === 0 && (y === 3 || y === 4)) return ["L", [3, 0], [4, 0]];
+  if (x === 9 && (y === 3 || y === 4)) return ["R", [3, 9], [4, 9]];
+  return null;
+}
+
+function libDoor(group, biome, code, side) {
+  const d = tilesMeta.doors;
+  const pair = d?.by_group?.[group]?.[code]?.[side]
+    ?? d?.by_biome?.[biome]?.[code]?.[side]
+    ?? d?.global?.[code]?.[side];
+  if (!pair) return null;
+  const sz = CELL * CELL * 3;
+  return [tilesBin.subarray(pair[0] * sz, (pair[0] + 1) * sz),
+          tilesBin.subarray(pair[1] * sz, (pair[1] + 1) * sz)];
+}
+
+function pasteTile(out, y, x, tile) {
+  for (let py = 0; py < CELL; py++) for (let px = 0; px < CELL; px++) {
+    const o = ((y * CELL + py) * 160 + x * CELL + px) * 3;
+    const s = (py * CELL + px) * 3;
+    out[o] = tile[s]; out[o + 1] = tile[s + 1]; out[o + 2] = tile[s + 2];
+  }
+}
+
 const REGIONS = new Set([".F", ".G", ".S", ".T", "~W", "~L", "~H", "=B"]);
 const OVERLAY = new Set(["MM", "KK", "BV", "BU", "BC", "BP", "#P", "#S", "#F", "#X", "#R"]);
 
@@ -289,19 +316,79 @@ function fixOverlayBackgrounds(im, out, vero, dopoCodes, changedSet) {
   }
 }
 
+function doorCenterPx(y, x) {
+  if (y === 0 && (x === 4 || x === 5)) return [0, 72];
+  if (y === 7 && (x === 4 || x === 5)) return [112, 72];
+  if (x === 0 && (y === 3 || y === 4)) return [56, 0];
+  if (x === 9 && (y === 3 || y === 4)) return [56, 144];
+  return null;
+}
+
+function pasteTileAtPx(out, py0, px0, tile) {
+  for (let py = 0; py < CELL; py++) for (let px = 0; px < CELL; px++) {
+    const o = ((py0 + py) * 160 + (px0 + px)) * 3;
+    const s = (py * CELL + px) * 3;
+    out[o] = tile[s]; out[o + 1] = tile[s + 1]; out[o + 2] = tile[s + 2];
+  }
+}
+
+function nearestTileRgb(im, vero, code, y, x, rm) {
+  let src = null, bd = Infinity;
+  for (let k = 0; k < N; k++) {
+    if (vero[k] !== code) continue;
+    const d = (Math.floor(k / COLS) - y) ** 2 + ((k % COLS) - x) ** 2;
+    if (d < bd) { bd = d; src = k; }
+  }
+  if (src !== null) {
+    const sy = Math.floor(src / COLS), sx = src % COLS;
+    const out = new Uint8Array(CELL * CELL * 3);
+    for (let py = 0; py < CELL; py++) for (let px = 0; px < CELL; px++) {
+      const s = ((sy * CELL + py) * 160 + sx * CELL + px) * 3;
+      const o = (py * CELL + px) * 3;
+      out[o] = im[s]; out[o + 1] = im[s + 1]; out[o + 2] = im[s + 2];
+    }
+    return out;
+  }
+  return libTile(rm.gfx_group, rm.biome, code);
+}
+
 function redraw(i, vero, dopoCodes, changed) {
   const im = roomImage(i);
   const rm = rooms[i];
   const out = new Uint8Array(im);
+  const changedSet = new Set(changed);
   for (const c of changed) {
     const y = Math.floor(c / COLS), x = c % COLS;
+    const code = dopoCodes[c];
+    if (code === ".O") {
+      const pxPos = doorCenterPx(y, x);
+      if (pxPos) {
+        const fl = nearestTileRgb(im, vero, ".F", y, x, rm);
+        if (fl) { pasteTileAtPx(out, pxPos[0], pxPos[1], fl); continue; }
+      }
+    }
+    if (code === "DK") {
+      const slot = doorSlot(y, x);
+      if (slot) {
+        const [side, [y0, x0], [y1, x1]] = slot;
+        const pair = libDoor(rm.gfx_group, rm.biome, code, side);
+        if (pair) {
+          pasteTile(out, y0, x0, pair[0]);
+          const pCell = (y === y0 && x === x0) ? y1 * COLS + x1 : y0 * COLS + x0;
+          if ((!changedSet.has(pCell) && vero[pCell] === "#W") || (y === y1 && x === x1)) {
+            pasteTile(out, y1, x1, pair[1]);
+          }
+          continue;
+        }
+      }
+    }
     let src = null, bd = Infinity;
     for (let k = 0; k < N; k++) {
-      if (vero[k] !== dopoCodes[c]) continue;
+      if (vero[k] !== code) continue;
       const d = (Math.floor(k / COLS) - y) ** 2 + ((k % COLS) - x) ** 2;
       if (d < bd) { bd = d; src = k; }
     }
-    const tile = src === null ? libTile(rm.gfx_group, rm.biome, dopoCodes[c]) : null;
+    const tile = src === null ? libTile(rm.gfx_group, rm.biome, code) : null;
     for (let py = 0; py < CELL; py++) for (let px = 0; px < CELL; px++) {
       const o = ((y * CELL + py) * 160 + x * CELL + px) * 3;
       if (src !== null) {
@@ -312,12 +399,12 @@ function redraw(i, vero, dopoCodes, changed) {
         const s = (py * CELL + px) * 3;
         out[o] = tile[s]; out[o + 1] = tile[s + 1]; out[o + 2] = tile[s + 2];
       } else {
-        const col = COLORI[dopoCodes[c][0]] || [255, 0, 255];
+        const col = COLORI[code[0]] || [255, 0, 255];
         out[o] = col[0]; out[o + 1] = col[1]; out[o + 2] = col[2];
       }
     }
   }
-  fixOverlayBackgrounds(im, out, vero, dopoCodes, new Set(changed));
+  fixOverlayBackgrounds(im, out, vero, dopoCodes, changedSet);
   return out;
 }
 
