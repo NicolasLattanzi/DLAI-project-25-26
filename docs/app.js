@@ -227,6 +227,68 @@ function libTile(group, biome, code) {
   return tilesBin.subarray(idx * sz, (idx + 1) * sz);
 }
 
+const REGIONS = new Set([".F", ".G", ".S", ".T", "~W", "~L", "~H", "=B"]);
+const OVERLAY = new Set(["MM", "KK", "BV", "BU", "BC", "BP", "#P", "#S", "#F", "#X", "#R"]);
+
+function rgbKey(buf, o) { return (buf[o] << 16) | (buf[o + 1] << 8) | buf[o + 2]; }
+
+function fixOverlayBackgrounds(im, out, vero, dopoCodes, changedSet) {
+  for (let c = 0; c < N; c++) {
+    if (changedSet.has(c) || !OVERLAY.has(vero[c])) continue;
+    const y = Math.floor(c / COLS), x = c % COLS;
+    const nbs = [];
+    if (y > 0) nbs.push(c - COLS);
+    if (y < ROWS - 1) nbs.push(c + COLS);
+    if (x > 0) nbs.push(c - 1);
+    if (x < COLS - 1) nbs.push(c + 1);
+    const chNbs = nbs.filter((k) => changedSet.has(k) && REGIONS.has(vero[k]) && REGIONS.has(dopoCodes[k]) && vero[k] !== dopoCodes[k]);
+    if (!chNbs.length) continue;
+
+    // Raccogli i colori RGB presenti nei vecchi tile dei vicini cambiati e scegli il nuovo terreno piu' frequente
+    const oldColors = new Set();
+    const counts = new Map();
+    let bestNb = chNbs[0], bestCount = 0;
+    for (const k of chNbs) {
+      const ky = Math.floor(k / COLS), kx = k % COLS;
+      for (let py = 0; py < CELL; py++) for (let px = 0; px < CELL; px++) {
+        oldColors.add(rgbKey(im, ((ky * CELL + py) * 160 + kx * CELL + px) * 3));
+      }
+      const n = (counts.get(dopoCodes[k]) || 0) + 1;
+      counts.set(dopoCodes[k], n);
+      if (n > bestCount) { bestCount = n; bestNb = k; }
+    }
+
+    // Flood-fill dai bordi del tile 16x16 sui soli pixel che appartengono al vecchio sfondo
+    const vis = new Uint8Array(CELL * CELL);
+    const queue = [];
+    const tryPush = (py, px) => {
+      const idx = py * CELL + px;
+      if (vis[idx]) return;
+      const o = ((y * CELL + py) * 160 + x * CELL + px) * 3;
+      if (!oldColors.has(rgbKey(im, o))) return;
+      vis[idx] = 1;
+      queue.push(idx);
+    };
+    for (let p = 0; p < CELL; p++) {
+      tryPush(0, p); tryPush(CELL - 1, p); tryPush(p, 0); tryPush(p, CELL - 1);
+    }
+    for (let head = 0; head < queue.length; head++) {
+      const idx = queue[head], py = Math.floor(idx / CELL), px = idx % CELL;
+      if (py > 0) tryPush(py - 1, px);
+      if (py < CELL - 1) tryPush(py + 1, px);
+      if (px > 0) tryPush(py, px - 1);
+      if (px < CELL - 1) tryPush(py, px + 1);
+    }
+    const ny = Math.floor(bestNb / COLS), nx = bestNb % COLS;
+    for (const idx of queue) {
+      const py = Math.floor(idx / CELL), px = idx % CELL;
+      const o = ((y * CELL + py) * 160 + x * CELL + px) * 3;
+      const s = ((ny * CELL + py) * 160 + nx * CELL + px) * 3;
+      out[o] = out[s]; out[o + 1] = out[s + 1]; out[o + 2] = out[s + 2];
+    }
+  }
+}
+
 function redraw(i, vero, dopoCodes, changed) {
   const im = roomImage(i);
   const rm = rooms[i];
@@ -255,6 +317,7 @@ function redraw(i, vero, dopoCodes, changed) {
       }
     }
   }
+  fixOverlayBackgrounds(im, out, vero, dopoCodes, new Set(changed));
   return out;
 }
 

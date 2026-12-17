@@ -8,6 +8,8 @@ from model.data import DATI
 CELLA = 16
 COLORI = {"#": (90, 90, 90), "~": (40, 90, 200), ".": (120, 170, 90), "=": (150, 110, 60), "D": (160, 90, 30),
           "B": (140, 100, 50), "E": (200, 200, 60), "K": (230, 200, 30), "M": (200, 40, 40), "_": (0, 0, 0)}
+REGIONI = {".F", ".G", ".S", ".T", "~W", "~L", "~H", "=B"}
+OVERLAY = {"MM", "KK", "BV", "BU", "BC", "BP", "#P", "#S", "#F", "#X", "#R"}
 
 
 def quadratino(img, y, x):
@@ -73,6 +75,60 @@ def vicina(prima, tipo, y, x):
     return min(celle, key=lambda p: (p[0] - y) ** 2 + (p[1] - x) ** 2) if celle else None
 
 
+def _sistema_sfondi_overlay(immagine, out, prima, dopo):
+    """Aggiorna lo sfondo di entita'/oggetti invariati quando il terreno adiacente cambia."""
+    for c in range(80):
+        if dopo[c] != prima[c] or prima[c] not in OVERLAY:
+            continue
+        y, x = c // 10, c % 10
+        vicini = []
+        if y > 0: vicini.append(c - 10)
+        if y < 7: vicini.append(c + 10)
+        if x > 0: vicini.append(c - 1)
+        if x < 9: vicini.append(c + 1)
+        cambiati = [k for k in vicini if prima[k] != dopo[k] and prima[k] in REGIONI and dopo[k] in REGIONI]
+        if not cambiati:
+            continue
+
+        vecchi_colori = set()
+        conta = Counter()
+        migliore, max_c = cambiati[0], 0
+        for k in cambiati:
+            tile_old = quadratino(immagine, k // 10, k % 10).reshape(-1, 3)
+            vecchi_colori.update(map(tuple, tile_old.tolist()))
+            conta[dopo[k]] += 1
+            if conta[dopo[k]] > max_c:
+                max_c, migliore = conta[dopo[k]], k
+
+        cella_img = quadratino(immagine, y, x)
+        vis = np.zeros((CELLA, CELLA), dtype=bool)
+        coda = []
+
+        def prova(py, px):
+            if vis[py, px]:
+                return
+            if tuple(cella_img[py, px].tolist()) not in vecchi_colori:
+                return
+            vis[py, px] = True
+            coda.append((py, px))
+
+        for p in range(CELLA):
+            prova(0, p); prova(CELLA - 1, p); prova(p, 0); prova(p, CELLA - 1)
+        head = 0
+        while head < len(coda):
+            py, px = coda[head]
+            head += 1
+            if py > 0: prova(py - 1, px)
+            if py < CELLA - 1: prova(py + 1, px)
+            if px > 0: prova(py, px - 1)
+            if px < CELLA - 1: prova(py, px + 1)
+
+        if coda:
+            nuovo_tile = quadratino(out, migliore // 10, migliore % 10)
+            dest = quadratino(out, y, x)
+            dest[vis] = nuovo_tile[vis]
+
+
 def ridisegna(immagine, prima, dopo, gruppo, libreria):
     out = immagine.copy()
     prefisso_gioco = gruppo.split(":")[0] + ":" if ":" in gruppo else None
@@ -94,4 +150,5 @@ def ridisegna(immagine, prima, dopo, gruppo, libreria):
                 nuovo = np.empty((CELLA, CELLA, 3), np.uint8)
                 nuovo[:] = COLORI.get(tipo[0], (255, 0, 255))
         out[y * CELLA:(y + 1) * CELLA, x * CELLA:(x + 1) * CELLA] = nuovo
+    _sistema_sfondi_overlay(immagine, out, prima, dopo)
     return out
