@@ -1,8 +1,5 @@
 {
-  "backend": "tokenizers",
-  "eos_token": "</s>",
-  "extra_ids": 100,
-  "extra_special_tokens": [
+  "additional_special_tokens": [
     "<extra_id_0>",
     "<extra_id_1>",
     "<extra_id_2>",
@@ -104,11 +101,13 @@
     "<extra_id_98>",
     "<extra_id_99>"
   ],
-  "is_local": false,
-  "local_files_only": false,
+  "eos_token": "</s>",
+  "extra_ids": 100,
   "model_max_length": 512,
+  "name_or_path": "google/t5-v1_1-base",
   "pad_token": "<pad>",
   "sp_model_kwargs": {},
+  "special_tokens_map_file": "/home/younes_huggingface_co/.cache/huggingface/hub/models--google--t5-v1_1-base/snapshots/650d7745bf1e502d6949b22cc19155cd656d3d4e/special_tokens_map.json",
   "tokenizer_class": "T5Tokenizer",
   "unk_token": "<unk>"
 }

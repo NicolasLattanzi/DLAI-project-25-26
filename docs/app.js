@@ -6,6 +6,7 @@ const status = (s) => ($("status").textContent = s);
 
 env.allowRemoteModels = false;
 env.allowLocalModels = true;
+env.useBrowserCache = false;
 env.localModelPath = new URL("./models/", location.href).href;
 
 ort.env.wasm.wasmPaths = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/";
@@ -90,7 +91,7 @@ async function ensureT5() {
   if (sT5) return;
   if (!t5Loading) {
     t5Loading = (async () => {
-      tok = await AutoTokenizer.from_pretrained("tok");
+      tok = await AutoTokenizer.from_pretrained("tok2");
       sT5 = await loadT5();
     })();
   }
