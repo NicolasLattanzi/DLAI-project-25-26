@@ -78,7 +78,7 @@ async function init() {
     o.value = i; o.textContent = `${rm.id} (${rm.biome})`;
     sel.appendChild(o);
   });
-  for (const id of ["room", "preset", "go", "free"]) $(id).disabled = false;
+  for (const id of ["room", "preset", "go", "free", "open-legend"]) $(id).disabled = false;
   sel.onchange = () => drawBefore(+sel.value);
   $("go").onclick = run;
   $("free").onchange = toggleFree;
@@ -284,3 +284,196 @@ async function run() {
 }
 
 init().catch((e) => { console.error(e); status("Failed to load: " + e.message); });
+
+// --- Modals: Tile legend & Example prompts ---
+const TILE_SECTIONS = [
+  {
+    title: "Modifiable items & objects",
+    items: [
+      ["MM", "enemy / monster"],
+      ["KK", "key"],
+      ["BP", "block"],
+      ["BV", "pot / vase"],
+      ["BU", "bush"],
+      ["BC", "crystal"],
+      ["#P", "pillar / stone pillar"],
+      ["#S", "statue"],
+      ["#F", "torch"],
+      ["#X", "chest"],
+      ["DK", "locked door"],
+      [".O", "doorway"],
+      ["ES", "stairs"],
+      ["ED", "entrance"],
+    ],
+  },
+  {
+    title: "Modifiable terrain & regions",
+    items: [
+      [".F", "floor"],
+      [".G", "tall grass"],
+      [".S", "shallow water"],
+      [".T", "steps"],
+      ["~W", "water"],
+      ["~L", "lava"],
+      ["~H", "pit / hole"],
+      ["=B", "bridge"],
+    ],
+  },
+  {
+    title: "Fixed landmarks (reference in instructions)",
+    items: [
+      ["#W", "wall"],
+      ["#C", "cliff"],
+      ["#T", "tree"],
+      ["#H", "building"],
+      ["#U", "cabinet"],
+      ["#R", "boulder"],
+    ],
+  },
+];
+
+const EXAMPLE_GROUPS = [
+  {
+    title: "Remove",
+    items: [
+      "Remove all the enemies",
+      "Get rid of the leftmost bush",
+      "Remove a statue",
+      "Remove the keys",
+    ],
+  },
+  {
+    title: "Add",
+    items: [
+      "Add a key",
+      "Make a pit in the top-right corner",
+      "Add a pit next to the stairs",
+      "Place two pots next to the bottom wall",
+      "Add a block next to the wall",
+      "Put a chest in the middle of the room",
+    ],
+  },
+  {
+    title: "Replace & Fill",
+    items: [
+      "Replace the water with floor",
+      "Replace the floor with lava",
+      "Fill all the pits",
+      "Turn all the vases into blocks",
+      "Replace the tall grass with floor",
+    ],
+  },
+  {
+    title: "Move",
+    items: [
+      "Move one of the monsters next to the right wall",
+      "Shift the key near the pit",
+      "Shift the bush next to the bottom wall",
+    ],
+  },
+  {
+    title: "Doors & Terrain",
+    items: [
+      "Lock the doorway",
+      "Unlock every locked door",
+      "Dig a 2x2 pit in the top-left corner",
+      "Extend the water to the left",
+    ],
+  },
+  {
+    title: "Compound (2 actions)",
+    items: [
+      "Remove all the enemies and replace the floor with lava",
+      "Get rid of every bush and place a key in the middle of the room",
+      "Remove one of the monsters, then replace the water with floor",
+      "Fill the hole, then put a key next to the top wall",
+    ],
+  },
+];
+
+function drawSpriteCanvas(canvas, tile, code) {
+  const ctx = canvas.getContext("2d");
+  const img = ctx.createImageData(CELL, CELL);
+  const col = COLORI[code[0]] || [255, 0, 255];
+  for (let p = 0, q = 0; p < CELL * CELL; p++) {
+    if (tile) {
+      img.data[q++] = tile[p * 3]; img.data[q++] = tile[p * 3 + 1]; img.data[q++] = tile[p * 3 + 2];
+    } else {
+      img.data[q++] = col[0]; img.data[q++] = col[1]; img.data[q++] = col[2];
+    }
+    img.data[q++] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+}
+
+function buildLegend() {
+  const box = $("legend-content");
+  box.innerHTML = "";
+  const rm = rooms ? rooms[+$("room").value || 0] : null;
+  for (const sec of TILE_SECTIONS) {
+    const h = document.createElement("h3");
+    h.textContent = sec.title;
+    box.appendChild(h);
+    const grid = document.createElement("div");
+    grid.className = "tile-grid";
+    for (const [code, name] of sec.items) {
+      const card = document.createElement("div");
+      card.className = "tile-card";
+      const cv = document.createElement("canvas");
+      cv.width = CELL; cv.height = CELL;
+      const tile = rm ? libTile(rm.gfx_group, rm.biome, code) : null;
+      drawSpriteCanvas(cv, tile, code);
+      const txt = document.createElement("div");
+      txt.innerHTML = `<div class="tile-name">${name}</div><div class="tile-code">${code}</div>`;
+      card.append(cv, txt);
+      grid.appendChild(card);
+    }
+    box.appendChild(grid);
+  }
+}
+
+function buildExamples() {
+  const box = $("examples-content");
+  box.innerHTML = "";
+  for (const grp of EXAMPLE_GROUPS) {
+    const h = document.createElement("h3");
+    h.textContent = grp.title;
+    box.appendChild(h);
+    const ul = document.createElement("ul");
+    ul.className = "ex-list";
+    for (const phrase of grp.items) {
+      const li = document.createElement("li");
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "ex-btn";
+      btn.textContent = phrase;
+      btn.onclick = () => {
+        $("text").value = phrase;
+        if (navigator.clipboard) navigator.clipboard.writeText(phrase).catch(() => {});
+        closeModals();
+        if ($("free").checked) {
+          $("text").focus();
+        } else {
+          status(`Copied: "${phrase}" (enable Free-text instruction to run it).`);
+        }
+      };
+      li.appendChild(btn);
+      ul.appendChild(li);
+    }
+    box.appendChild(ul);
+  }
+}
+
+function openModal(id) { $(id).classList.remove("hidden"); }
+function closeModals() {
+  for (const el of document.querySelectorAll(".modal-backdrop")) el.classList.add("hidden");
+}
+
+$("open-legend").onclick = () => { buildLegend(); openModal("modal-legend"); };
+$("open-examples").onclick = () => { buildExamples(); openModal("modal-examples"); };
+for (const el of document.querySelectorAll(".modal-backdrop")) {
+  el.addEventListener("click", (e) => {
+    if (e.target === el || e.target.closest("[data-close]")) closeModals();
+  });
+}
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeModals(); });

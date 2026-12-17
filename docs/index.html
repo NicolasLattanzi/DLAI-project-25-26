@@ -8,13 +8,59 @@
   body { font-family: system-ui, sans-serif; max-width: 1020px; margin: 2rem auto; padding: 0 1rem; color: #222; }
   h1 { margin-bottom: .2rem; }
   .row { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; margin: 1rem 0; }
-  canvas { image-rendering: pixelated; border: 1px solid #888; width: 480px; height: 384px; max-width: 100%; }
+  canvas.room { image-rendering: pixelated; border: 1px solid #888; width: 480px; height: 384px; max-width: 100%; }
   select, input, button { font-size: 1rem; padding: .4rem; }
+  button { cursor: pointer; }
+  .btn-link { background: #f4f4f6; border: 1px solid #ccc; border-radius: 6px; padding: .35rem .7rem; font-size: .92rem; }
+  .btn-link:hover { background: #e9e9ee; }
   #preset, #text { flex: 1 1 400px; }
   #status { color: #555; min-height: 1.5em; }
   .box { display: inline-block; width: .9em; height: .9em; vertical-align: middle; margin-right: .3em; }
   small { color: #666; }
   .hidden { display: none !important; }
+
+  /* Modals */
+  .modal-backdrop {
+    position: fixed; inset: 0; background: rgba(0, 0, 0, .48);
+    display: flex; align-items: center; justify-content: center;
+    padding: 1rem; z-index: 1000;
+  }
+  .modal {
+    background: #fff; border-radius: 10px; max-width: 780px; width: 100%;
+    max-height: 85vh; display: flex; flex-direction: column;
+    box-shadow: 0 12px 36px rgba(0, 0, 0, .25); overflow: hidden;
+  }
+  .modal-header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: .9rem 1.2rem; border-bottom: 1px solid #e5e5e5;
+  }
+  .modal-header h2 { margin: 0; font-size: 1.2rem; }
+  .modal-close {
+    background: none; border: none; font-size: 1.6rem; line-height: 1;
+    padding: .1rem .4rem; color: #555; border-radius: 4px;
+  }
+  .modal-close:hover { background: #eee; color: #111; }
+  .modal-body { padding: 1rem 1.2rem 1.3rem; overflow-y: auto; }
+  .modal-body h3 { margin: 1rem 0 .5rem; font-size: 1rem; color: #444; border-bottom: 1px solid #eee; padding-bottom: .25rem; }
+  .modal-body h3:first-child { margin-top: 0; }
+
+  /* Legend grid */
+  .tile-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: .6rem; }
+  .tile-card {
+    display: flex; align-items: center; gap: .6rem;
+    padding: .45rem .55rem; border: 1px solid #e5e5e5; border-radius: 6px; background: #fafafa;
+  }
+  .tile-card canvas { image-rendering: pixelated; width: 32px; height: 32px; border: 1px solid #ccc; flex-shrink: 0; }
+  .tile-name { font-size: .9rem; font-weight: 500; line-height: 1.2; }
+  .tile-code { font-family: ui-monospace, monospace; font-size: .75rem; color: #777; }
+
+  /* Examples list */
+  .ex-list { list-style: none; padding: 0; margin: .3rem 0 .8rem; display: flex; flex-wrap: wrap; gap: .45rem; }
+  .ex-btn {
+    background: #f6f7f9; border: 1px solid #d5d8de; border-radius: 6px;
+    padding: .35rem .65rem; font-size: .9rem; text-align: left;
+  }
+  .ex-btn:hover { background: #e8eef8; border-color: #9ab4e0; }
 </style>
 </head>
 <body>
@@ -26,6 +72,8 @@ Everything runs <b>in your browser</b> (ONNX Runtime Web), no server involved.</
 
 <div class="row">
   <label>Room <select id="room" disabled></select></label>
+  <button type="button" class="btn-link" id="open-legend" disabled>Tile legend</button>
+  <button type="button" class="btn-link" id="open-examples">Example prompts</button>
 </div>
 <div class="row">
   <select id="preset" disabled></select>
@@ -38,8 +86,8 @@ Everything runs <b>in your browser</b> (ONNX Runtime Web), no server involved.</
 </div>
 
 <div class="row" style="align-items:flex-start">
-  <div><div>Before</div><canvas id="before" width="160" height="128"></canvas></div>
-  <div><div>After (model)</div><canvas id="after" width="160" height="128"></canvas></div>
+  <div><div>Before</div><canvas id="before" class="room" width="160" height="128"></canvas></div>
+  <div><div>After (model)</div><canvas id="after" class="room" width="160" height="128"></canvas></div>
 </div>
 <div><label><input type="checkbox" id="highlight"> Highlight changed cells <i class="box" style="background:#ff2828;margin-left:.25em"></i></label></div>
 <p id="info"></p>
@@ -47,7 +95,35 @@ Everything runs <b>in your browser</b> (ONNX Runtime Web), no server involved.</
 (&copy; Nintendo) and are used here for non-commercial, educational purposes only.
 Course project, Sapienza University of Rome.</small></p>
 
+<!-- Modal: Tile legend -->
+<div id="modal-legend" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="legend-title">
+  <div class="modal">
+    <div class="modal-header">
+      <h2 id="legend-title">Tile legend</h2>
+      <button type="button" class="modal-close" data-close aria-label="Close">&times;</button>
+    </div>
+    <div class="modal-body">
+      <p style="margin-top:0"><small>Names recognized by the model in English instructions. Sprites adapt to the currently selected room when available.</small></p>
+      <div id="legend-content"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: Example prompts -->
+<div id="modal-examples" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="examples-title">
+  <div class="modal">
+    <div class="modal-header">
+      <h2 id="examples-title">Example prompts</h2>
+      <button type="button" class="modal-close" data-close aria-label="Close">&times;</button>
+    </div>
+    <div class="modal-body">
+      <p style="margin-top:0"><small>Click any prompt to copy it (and fill the Free-text box if enabled).</small></p>
+      <div id="examples-content"></div>
+    </div>
+  </div>
+</div>
+
 <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/ort.min.js"></script>
-<script type="module" src="app.js?v=2"></script>
+<script type="module" src="app.js?v=3"></script>
 </body>
 </html>
