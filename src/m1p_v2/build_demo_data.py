@@ -119,6 +119,8 @@ def build_tiles(docs, immagini, pos, scelte):
         "by_biome": {b: pack_doors(d) for b, d in sorted(d_bio.items())},
         "global": pack_doors(d_all),
     }
+    if "DK" in doors["global"] and "T" in doors["global"]["DK"]:
+        glob["DK"] = doors["global"]["DK"]["T"]
 
     blob = b"".join(pool)
     (docs / "data" / "tiles.bin").write_bytes(blob)

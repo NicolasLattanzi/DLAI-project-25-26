@@ -52,8 +52,8 @@ async function init() {
   feats = new Float32Array(f16.length);
   for (let i = 0; i < f16.length; i++) feats[i] = half2float(f16[i]);
   images = await fetchBuf("data/images.bin");
-  tilesMeta = await (await fetch("data/tiles.json?v=3")).json();
-  tilesBin = await fetchBuf("data/tiles.bin?v=3");
+  tilesMeta = await (await fetch("data/tiles.json?v=4")).json();
+  tilesBin = await fetchBuf("data/tiles.bin?v=4");
   meta = await (await fetch("models/meta.json")).json();
   tau = meta.tau;
 
