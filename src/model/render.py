@@ -70,64 +70,108 @@ class Libreria:
             self.fallback_cache[key] = esempio[conta.most_common(1)[0][0]].copy() if conta else None
         return self.fallback_cache[key]
 
-    def door_pair(self, gruppo, tipo, lato):
-        """Coppia (tile0, tile1) per porte .O/DK centrate sui 4 bordi (T/B/L/R), con flip speculare se manca."""
-        key = (gruppo, tipo, lato)
+    def door_sprite(self, gruppo, tipo, lato, prefisso_gioco=None):
+        """Sprite interno 16x16 per porte di bordo (T/B/L/R), normalizzato e ruotato al lato richiesto."""
+        key = (gruppo, tipo, lato, prefisso_gioco)
         if key not in self.door_cache:
-            opp = {"L": "R", "R": "L", "T": "B", "B": "T"}[lato]
-            per_lato = {lato: Counter(), opp: Counter()}
-            esempio = {}
-            sorgenti = self.per_gruppo.get(gruppo, [])
-            for k, tipi in sorgenti:
-                im = self.immagini[k]
-                for y in range(8):
-                    for x in range(10):
-                        if tipi[y][x] != tipo:
-                            continue
-                        slot = _door_slot(y, x)
-                        if slot is None or slot[0] not in per_lato:
-                            continue
-                        s, (y0, x0), (y1, x1) = slot
-                        p0, p1 = quadratino(im, y0, x0), quadratino(im, y1, x1)
-                        b = (p0.tobytes(), p1.tobytes())
-                        per_lato[s][b] += 1
-                        if b not in esempio:
-                            esempio[b] = (p0.copy(), p1.copy())
-            if per_lato[lato]:
-                self.door_cache[key] = esempio[per_lato[lato].most_common(1)[0][0]]
-            elif per_lato[opp]:
-                a, b = esempio[per_lato[opp].most_common(1)[0][0]]
-                if opp in ("L", "R"):
-                    self.door_cache[key] = (a[:, ::-1, :].copy(), b[:, ::-1, :].copy())
-                else:
-                    self.door_cache[key] = (a[::-1, :, :].copy(), b[::-1, :, :].copy())
+            top = self._best_door_top(gruppo, tipo)
+            if top is None and prefisso_gioco is not None:
+                top = self._best_door_top(None, tipo, prefisso_gioco=prefisso_gioco)
+            if top is None:
+                top = self._best_door_top(None, tipo)
+            self.door_cache[key] = _from_top(top, lato).copy() if top is not None else None
+        return self.door_cache[key]
+
+    def _best_door_top(self, gruppo, tipo, prefisso_gioco=None):
+        key = ("_top", gruppo, tipo, prefisso_gioco)
+        if key not in self.door_cache:
+            conta, esempio = Counter(), {}
+            if gruppo is not None:
+                gruppi_iter = [self.per_gruppo.get(gruppo, [])]
             else:
-                self.door_cache[key] = None
+                gruppi_iter = [
+                    items for g, items in self.per_gruppo.items()
+                    if prefisso_gioco is None or g.startswith(prefisso_gioco)
+                ]
+            for sorgenti in gruppi_iter:
+                for k, tipi in sorgenti:
+                    im = self.immagini[k]
+                    for y in range(8):
+                        for x in range(10):
+                            if tipi[y][x] != tipo:
+                                continue
+                            border = _door_border(y, x)
+                            if border is None:
+                                continue
+                            s, py0, px0 = border
+                            py_nb, px_nb = (y, x + 1) if s in ("T", "B") else (y + 1, x)
+                            if tipi[py_nb][px_nb] != "#W":
+                                continue
+                            sp = np.ascontiguousarray(_to_top(im[py0:py0 + CELLA, px0:px0 + CELLA], s))
+                            b = sp.tobytes()
+                            conta[b] += 1
+                            if b not in esempio:
+                                esempio[b] = sp
+            self.door_cache[key] = esempio[conta.most_common(1)[0][0]] if conta else None
         return self.door_cache[key]
 
 
-def _door_center_px(y, x):
-    if y == 0 and x in (4, 5):
-        return 0, 72
-    if y == 7 and x in (4, 5):
-        return 112, 72
-    if x == 0 and y in (3, 4):
-        return 56, 0
-    if x == 9 and y in (3, 4):
-        return 56, 144
+def _door_border(y, x):
+    """Restituisce (lato, py0, px0) del riquadro 16x16 per una porta sul bordo, o None."""
+    if y == 0 and 0 < x < 9:
+        return "T", 0, x * CELLA + 8
+    if y == 7 and 0 < x < 9:
+        return "B", 7 * CELLA, x * CELLA + 8
+    if x == 0 and 0 < y < 7:
+        return "L", y * CELLA + 8, 0
+    if x == 9 and 0 < y < 7:
+        return "R", y * CELLA + 8, 9 * CELLA
     return None
 
 
-def _door_slot(y, x):
-    if y == 0 and x in (4, 5):
-        return "T", (0, 4), (0, 5)
-    if y == 7 and x in (4, 5):
-        return "B", (7, 4), (7, 5)
-    if x == 0 and y in (3, 4):
-        return "L", (3, 0), (4, 0)
-    if x == 9 and y in (3, 4):
-        return "R", (3, 9), (4, 9)
-    return None
+def _to_top(sprite, lato):
+    if lato == "T":
+        return sprite
+    if lato == "B":
+        return sprite[::-1, :, :]
+    if lato == "L":
+        return np.rot90(sprite, -1)
+    return np.rot90(sprite, 1)
+
+
+def _from_top(sprite, lato):
+    if lato == "T":
+        return sprite
+    if lato == "B":
+        return sprite[::-1, :, :]
+    if lato == "L":
+        return np.rot90(sprite, 1)
+    return np.rot90(sprite, -1)
+
+
+def _is_half_shifted_door(immagine, prima, y, x, lato):
+    """True se la porta occupa due mezze celle adiacenti (+8px); False se e' una porta 1x1 allineata alla cella."""
+    py_nb, px_nb = (y, x + 1) if lato in ("T", "B") else (y + 1, x)
+    if prima[py_nb * 10 + px_nb] != "#W":
+        return False
+    if prima[y * 10 + x] not in (".O", "DK"):
+        return True
+    p_tile = quadratino(immagine, py_nb, px_nb)
+    if lato in ("T", "B"):
+        for cx in range(1, 9):
+            if cx in (x, px_nb):
+                continue
+            if prima[y * 10 + cx] == "#W" and prima[y * 10 + cx - 1] not in (".O", "DK"):
+                if np.array_equal(p_tile, quadratino(immagine, y, cx)):
+                    return False
+    else:
+        for cy in range(1, 7):
+            if cy in (y, py_nb):
+                continue
+            if prima[cy * 10 + x] == "#W" and prima[(cy - 1) * 10 + x] not in (".O", "DK"):
+                if np.array_equal(p_tile, quadratino(immagine, cy, x)):
+                    return False
+    return True
 
 
 def vicina(prima, tipo, y, x):
@@ -189,6 +233,25 @@ def _sistema_sfondi_overlay(immagine, out, prima, dopo):
             dest[vis] = nuovo_tile[vis]
 
 
+DOOR_GROUND = {".F", ".S", ".G", ".T"}
+
+
+def _door_open_tile(immagine, prima, y, x, lato, shifted, gruppo, libreria):
+    if lato == "T":
+        inside = [(1, x), (1, x + 1)] if shifted else [(1, x)]
+    elif lato == "B":
+        inside = [(6, x), (6, x + 1)] if shifted else [(6, x)]
+    elif lato == "L":
+        inside = [(y, 1), (y + 1, 1)] if shifted else [(y, 1)]
+    else:
+        inside = [(y, 8), (y + 1, 8)] if shifted else [(y, 8)]
+    for iy, ix in inside:
+        if prima[iy * 10 + ix] in DOOR_GROUND:
+            return quadratino(immagine, iy, ix)
+    sorg_f = vicina(prima, ".F", y, x)
+    return quadratino(immagine, *sorg_f) if sorg_f is not None else libreria.tile(gruppo, ".F")
+
+
 def ridisegna(immagine, prima, dopo, gruppo, libreria):
     out = immagine.copy()
     prefisso_gioco = gruppo.split(":")[0] + ":" if ":" in gruppo else None
@@ -197,26 +260,22 @@ def ridisegna(immagine, prima, dopo, gruppo, libreria):
             continue
         tipo = dopo[c]
         y, x = c // 10, c % 10
-        if tipo == ".O":
-            px_pos = _door_center_px(y, x)
-            if px_pos is not None:
-                sorg_f = vicina(prima, ".F", y, x)
-                fl = quadratino(immagine, *sorg_f) if sorg_f is not None else libreria.tile(gruppo, ".F")
-                if fl is not None:
-                    py0, px0 = px_pos
-                    out[py0:py0 + CELLA, px0:px0 + CELLA] = fl
-                    continue
-        if tipo == "DK":
-            slot = _door_slot(y, x)
-            if slot is not None:
-                lato, (y0, x0), (y1, x1) = slot
-                pair = libreria.door_pair(gruppo, tipo, lato)
-                if pair is not None:
-                    out[y0 * CELLA:(y0 + 1) * CELLA, x0 * CELLA:(x0 + 1) * CELLA] = pair[0]
-                    p_cell = (y1 * 10 + x1) if (y, x) == (y0, x0) else (y0 * 10 + x0)
-                    if (dopo[p_cell] == prima[p_cell] and prima[p_cell] == "#W") or (y, x) == (y1, x1):
-                        out[y1 * CELLA:(y1 + 1) * CELLA, x1 * CELLA:(x1 + 1) * CELLA] = pair[1]
-                    continue
+        if tipo in (".O", "DK"):
+            border = _door_border(y, x)
+            if border is not None:
+                lato, shift_y, shift_x = border
+                shifted = _is_half_shifted_door(immagine, prima, y, x, lato)
+                py0, px0 = (shift_y, shift_x) if shifted else (y * CELLA, x * CELLA)
+                if tipo == ".O":
+                    fl = _door_open_tile(immagine, prima, y, x, lato, shifted, gruppo, libreria)
+                    if fl is not None:
+                        out[py0:py0 + CELLA, px0:px0 + CELLA] = fl
+                        continue
+                else:
+                    sp = libreria.door_sprite(gruppo, tipo, lato, prefisso_gioco)
+                    if sp is not None:
+                        out[py0:py0 + CELLA, px0:px0 + CELLA] = sp
+                        continue
         sorgente = vicina(prima, tipo, y, x)
         if sorgente is not None:
             nuovo = quadratino(immagine, *sorgente)

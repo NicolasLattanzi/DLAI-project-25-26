@@ -52,8 +52,8 @@ async function init() {
   feats = new Float32Array(f16.length);
   for (let i = 0; i < f16.length; i++) feats[i] = half2float(f16[i]);
   images = await fetchBuf("data/images.bin");
-  tilesMeta = await (await fetch("data/tiles.json?v=2")).json();
-  tilesBin = await fetchBuf("data/tiles.bin?v=2");
+  tilesMeta = await (await fetch("data/tiles.json?v=3")).json();
+  tilesBin = await fetchBuf("data/tiles.bin?v=3");
   meta = await (await fetch("models/meta.json")).json();
   tau = meta.tau;
 
@@ -227,31 +227,57 @@ function libTile(group, biome, code) {
   return tilesBin.subarray(idx * sz, (idx + 1) * sz);
 }
 
-function doorSlot(y, x) {
-  if (y === 0 && (x === 4 || x === 5)) return ["T", [0, 4], [0, 5]];
-  if (y === 7 && (x === 4 || x === 5)) return ["B", [7, 4], [7, 5]];
-  if (x === 0 && (y === 3 || y === 4)) return ["L", [3, 0], [4, 0]];
-  if (x === 9 && (y === 3 || y === 4)) return ["R", [3, 9], [4, 9]];
+function doorBorder(y, x) {
+  if (y === 0 && x > 0 && x < COLS - 1) return ["T", 0, x * CELL + 8];
+  if (y === ROWS - 1 && x > 0 && x < COLS - 1) return ["B", (ROWS - 1) * CELL, x * CELL + 8];
+  if (x === 0 && y > 0 && y < ROWS - 1) return ["L", y * CELL + 8, 0];
+  if (x === COLS - 1 && y > 0 && y < ROWS - 1) return ["R", y * CELL + 8, (COLS - 1) * CELL];
   return null;
+}
+
+function tilesEqual(im, y1, x1, y2, x2) {
+  for (let py = 0; py < CELL; py++) {
+    const a = ((y1 * CELL + py) * 160 + x1 * CELL) * 3;
+    const b = ((y2 * CELL + py) * 160 + x2 * CELL) * 3;
+    for (let k = 0; k < CELL * 3; k++) if (im[a + k] !== im[b + k]) return false;
+  }
+  return true;
+}
+
+function isHalfShiftedDoor(im, vero, y, x, side) {
+  const pyNb = side === "T" || side === "B" ? y : y + 1;
+  const pxNb = side === "T" || side === "B" ? x + 1 : x;
+  if (vero[pyNb * COLS + pxNb] !== "#W") return false;
+  const cur = vero[y * COLS + x];
+  if (cur !== ".O" && cur !== "DK") return true;
+  if (side === "T" || side === "B") {
+    for (let cx = 1; cx < COLS - 1; cx++) {
+      if (cx === x || cx === pxNb) continue;
+      const prev = vero[y * COLS + cx - 1];
+      if (vero[y * COLS + cx] === "#W" && prev !== ".O" && prev !== "DK") {
+        if (tilesEqual(im, pyNb, pxNb, y, cx)) return false;
+      }
+    }
+  } else {
+    for (let cy = 1; cy < ROWS - 1; cy++) {
+      if (cy === y || cy === pyNb) continue;
+      const prev = vero[(cy - 1) * COLS + x];
+      if (vero[cy * COLS + x] === "#W" && prev !== ".O" && prev !== "DK") {
+        if (tilesEqual(im, pyNb, pxNb, cy, x)) return false;
+      }
+    }
+  }
+  return true;
 }
 
 function libDoor(group, biome, code, side) {
   const d = tilesMeta.doors;
-  const pair = d?.by_group?.[group]?.[code]?.[side]
+  const idx = d?.by_group?.[group]?.[code]?.[side]
     ?? d?.by_biome?.[biome]?.[code]?.[side]
     ?? d?.global?.[code]?.[side];
-  if (!pair) return null;
+  if (idx === undefined) return null;
   const sz = CELL * CELL * 3;
-  return [tilesBin.subarray(pair[0] * sz, (pair[0] + 1) * sz),
-          tilesBin.subarray(pair[1] * sz, (pair[1] + 1) * sz)];
-}
-
-function pasteTile(out, y, x, tile) {
-  for (let py = 0; py < CELL; py++) for (let px = 0; px < CELL; px++) {
-    const o = ((y * CELL + py) * 160 + x * CELL + px) * 3;
-    const s = (py * CELL + px) * 3;
-    out[o] = tile[s]; out[o + 1] = tile[s + 1]; out[o + 2] = tile[s + 2];
-  }
+  return tilesBin.subarray(idx * sz, (idx + 1) * sz);
 }
 
 const REGIONS = new Set([".F", ".G", ".S", ".T", "~W", "~L", "~H", "=B"]);
@@ -316,14 +342,6 @@ function fixOverlayBackgrounds(im, out, vero, dopoCodes, changedSet) {
   }
 }
 
-function doorCenterPx(y, x) {
-  if (y === 0 && (x === 4 || x === 5)) return [0, 72];
-  if (y === 7 && (x === 4 || x === 5)) return [112, 72];
-  if (x === 0 && (y === 3 || y === 4)) return [56, 0];
-  if (x === 9 && (y === 3 || y === 4)) return [56, 144];
-  return null;
-}
-
 function pasteTileAtPx(out, py0, px0, tile) {
   for (let py = 0; py < CELL; py++) for (let px = 0; px < CELL; px++) {
     const o = ((py0 + py) * 160 + (px0 + px)) * 3;
@@ -352,6 +370,27 @@ function nearestTileRgb(im, vero, code, y, x, rm) {
   return libTile(rm.gfx_group, rm.biome, code);
 }
 
+const DOOR_GROUND = new Set([".F", ".S", ".G", ".T"]);
+
+function doorOpenTileRgb(im, vero, y, x, side, shifted, rm) {
+  const inside = side === "T" ? (shifted ? [[1, x], [1, x + 1]] : [[1, x]])
+    : side === "B" ? (shifted ? [[ROWS - 2, x], [ROWS - 2, x + 1]] : [[ROWS - 2, x]])
+    : side === "L" ? (shifted ? [[y, 1], [y + 1, 1]] : [[y, 1]])
+    : (shifted ? [[y, COLS - 2], [y + 1, COLS - 2]] : [[y, COLS - 2]]);
+  for (const [iy, ix] of inside) {
+    if (DOOR_GROUND.has(vero[iy * COLS + ix])) {
+      const out = new Uint8Array(CELL * CELL * 3);
+      for (let py = 0; py < CELL; py++) for (let px = 0; px < CELL; px++) {
+        const s = ((iy * CELL + py) * 160 + ix * CELL + px) * 3;
+        const o = (py * CELL + px) * 3;
+        out[o] = im[s]; out[o + 1] = im[s + 1]; out[o + 2] = im[s + 2];
+      }
+      return out;
+    }
+  }
+  return nearestTileRgb(im, vero, ".F", y, x, rm);
+}
+
 function redraw(i, vero, dopoCodes, changed) {
   const im = roomImage(i);
   const rm = rooms[i];
@@ -360,26 +399,17 @@ function redraw(i, vero, dopoCodes, changed) {
   for (const c of changed) {
     const y = Math.floor(c / COLS), x = c % COLS;
     const code = dopoCodes[c];
-    if (code === ".O") {
-      const pxPos = doorCenterPx(y, x);
-      if (pxPos) {
-        const fl = nearestTileRgb(im, vero, ".F", y, x, rm);
-        if (fl) { pasteTileAtPx(out, pxPos[0], pxPos[1], fl); continue; }
-      }
-    }
-    if (code === "DK") {
-      const slot = doorSlot(y, x);
-      if (slot) {
-        const [side, [y0, x0], [y1, x1]] = slot;
-        const pair = libDoor(rm.gfx_group, rm.biome, code, side);
-        if (pair) {
-          pasteTile(out, y0, x0, pair[0]);
-          const pCell = (y === y0 && x === x0) ? y1 * COLS + x1 : y0 * COLS + x0;
-          if ((!changedSet.has(pCell) && vero[pCell] === "#W") || (y === y1 && x === x1)) {
-            pasteTile(out, y1, x1, pair[1]);
-          }
-          continue;
-        }
+    if (code === ".O" || code === "DK") {
+      const border = doorBorder(y, x);
+      if (border) {
+        const [side, shiftY, shiftX] = border;
+        const shifted = isHalfShiftedDoor(im, vero, y, x, side);
+        const py0 = shifted ? shiftY : y * CELL;
+        const px0 = shifted ? shiftX : x * CELL;
+        const sprite = code === ".O"
+          ? doorOpenTileRgb(im, vero, y, x, side, shifted, rm)
+          : libDoor(rm.gfx_group, rm.biome, code, side);
+        if (sprite) { pasteTileAtPx(out, py0, px0, sprite); continue; }
       }
     }
     let src = null, bd = Infinity;

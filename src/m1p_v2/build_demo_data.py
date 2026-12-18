@@ -16,26 +16,39 @@ from m1p_v2.data import DATI, TIPI, file_vettori, per_cella
 PEZZO = 90 * 1024 * 1024
 
 
-def _door_slot(y, x):
-    """Restituisce (lato, (y0, x0), (y1, x1)) per una porta centrata sul bordo, o None."""
-    if y == 0 and x in (4, 5):
-        return "T", (0, 4), (0, 5)
-    if y == 7 and x in (4, 5):
-        return "B", (7, 4), (7, 5)
-    if x == 0 and y in (3, 4):
-        return "L", (3, 0), (4, 0)
-    if x == 9 and y in (3, 4):
-        return "R", (3, 9), (4, 9)
+def _door_border(y, x):
+    """Restituisce (lato, py0, px0) del riquadro 16x16 per una porta sul bordo, o None."""
+    if y == 0 and 0 < x < 9:
+        return "T", 0, x * 16 + 8
+    if y == 7 and 0 < x < 9:
+        return "B", 112, x * 16 + 8
+    if x == 0 and 0 < y < 7:
+        return "L", y * 16 + 8, 0
+    if x == 9 and 0 < y < 7:
+        return "R", y * 16 + 8, 144
     return None
 
 
-def _flip_pair(raw0, raw1, side):
-    """Specchia una coppia di tile 16x16 per ottenere il lato opposto (L<->R o T<->B)."""
-    a = np.frombuffer(raw0, np.uint8).reshape(16, 16, 3)
-    b = np.frombuffer(raw1, np.uint8).reshape(16, 16, 3)
-    if side in ("L", "R"):
-        return a[:, ::-1, :].tobytes(), b[:, ::-1, :].tobytes()
-    return a[::-1, :, :].tobytes(), b[::-1, :, :].tobytes()
+def _to_top(sprite, side):
+    """Ruota/specchia uno sprite 16x16 di porta di bordo verso l'orientamento canonico T."""
+    if side == "T":
+        return sprite
+    if side == "B":
+        return sprite[::-1, :, :]
+    if side == "L":
+        return np.rot90(sprite, -1)
+    return np.rot90(sprite, 1)
+
+
+def _from_top(sprite, side):
+    """Ruota/specchia uno sprite 16x16 canonico T verso il lato richiesto (T/B/L/R)."""
+    if side == "T":
+        return sprite
+    if side == "B":
+        return sprite[::-1, :, :]
+    if side == "L":
+        return np.rot90(sprite, 1)
+    return np.rot90(sprite, -1)
 
 
 def build_tiles(docs, immagini, pos, scelte):
@@ -44,9 +57,9 @@ def build_tiles(docs, immagini, pos, scelte):
     c_grp = defaultdict(lambda: defaultdict(Counter))
     c_bio = defaultdict(lambda: defaultdict(Counter))
     c_all = defaultdict(Counter)
-    d_grp = defaultdict(lambda: defaultdict(lambda: defaultdict(Counter)))
-    d_bio = defaultdict(lambda: defaultdict(lambda: defaultdict(Counter)))
-    d_all = defaultdict(lambda: defaultdict(Counter))
+    d_grp = defaultdict(lambda: defaultdict(Counter))
+    d_bio = defaultdict(lambda: defaultdict(Counter))
+    d_all = defaultdict(Counter)
     with open(DATI / "rooms.jsonl", encoding="utf-8") as f:
         for riga in f:
             r = json.loads(riga)
@@ -64,17 +77,19 @@ def build_tiles(docs, immagini, pos, scelte):
                     if b in biomi:
                         c_bio[b][t][raw] += 1
                     c_all[t][raw] += 1
-                    if t in (".O", "DK"):
-                        slot = _door_slot(y, x)
-                        if slot is not None:
-                            side, (y0, x0), (y1, x1) = slot
-                            pair = (im[y0 * 16:(y0 + 1) * 16, x0 * 16:(x0 + 1) * 16].tobytes(),
-                                    im[y1 * 16:(y1 + 1) * 16, x1 * 16:(x1 + 1) * 16].tobytes())
+                    if t == "DK":
+                        border = _door_border(y, x)
+                        if border is not None:
+                            side, py0, px0 = border
+                            py_nb, px_nb = (y, x + 1) if side in ("T", "B") else (y + 1, x)
+                            if tipi[py_nb][px_nb] != "#W":
+                                continue
+                            top_raw = np.ascontiguousarray(_to_top(im[py0:py0 + 16, px0:px0 + 16], side)).tobytes()
                             if g in gruppi:
-                                d_grp[g][t][side][pair] += 1
+                                d_grp[g][t][top_raw] += 1
                             if b in biomi:
-                                d_bio[b][t][side][pair] += 1
-                            d_all[t][side][pair] += 1
+                                d_bio[b][t][top_raw] += 1
+                            d_all[t][top_raw] += 1
 
     pool, idx_of = [], {}
 
@@ -85,15 +100,15 @@ def build_tiles(docs, immagini, pos, scelte):
         return idx_of[raw]
 
     def pack_doors(d_map):
-        opp = {"L": "R", "R": "L", "T": "B", "B": "T"}
         out = {}
-        for t, sides in sorted(d_map.items()):
-            best = {s: cnt.most_common(1)[0][0] for s, cnt in sides.items() if cnt}
-            for s, o in opp.items():
-                if s not in best and o in best:
-                    best[s] = _flip_pair(best[o][0], best[o][1], o)
-            if best:
-                out[t] = {s: [put(p[0]), put(p[1])] for s, p in sorted(best.items())}
+        for t, cnt in sorted(d_map.items()):
+            if not cnt:
+                continue
+            top_arr = np.frombuffer(cnt.most_common(1)[0][0], np.uint8).reshape(16, 16, 3)
+            out[t] = {
+                s: put(np.ascontiguousarray(_from_top(top_arr, s)).tobytes())
+                for s in ("B", "L", "R", "T")
+            }
         return out
 
     by_group = {g: {t: put(cnt.most_common(1)[0][0]) for t, cnt in d.items()} for g, d in sorted(c_grp.items())}
